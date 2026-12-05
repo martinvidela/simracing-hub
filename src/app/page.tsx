@@ -1,69 +1,158 @@
-import Image from "next/image";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { signOutAction } from "@/actions/auth";
+import { prisma } from "@/lib/prisma";
+import { createClient } from "@/lib/supabase/server";
 
-export default function Home() {
+async function HomeGate() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return (
+      <section className="w-full max-w-2xl rounded-2xl border border-[#7B2FFF]/40 bg-[#2A0F4F]/60 p-8 shadow-[0_0_60px_-15px_rgba(123,47,255,0.45)] backdrop-blur-md">
+        <div className="flex items-center justify-between border-b border-[#7B2FFF]/30 pb-4">
+          <span className="font-mono text-xs uppercase tracking-widest text-[#7B2FFF]">
+            Telemetry // Standby
+          </span>
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#7B2FFF]/40 bg-black/70 px-3 py-1 font-mono text-xs text-white/75">
+            <span className="h-2 w-2 rounded-full bg-white/40" />
+            GUEST
+          </span>
+        </div>
+
+        <h1 className="mt-6 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          Simracing Hub
+        </h1>
+        <p className="mt-3 text-base leading-relaxed text-white/75">
+          Centro de telemetría y comunidad privada. Iniciá sesión o registrate
+          para configurar tu perfil de piloto.
+        </p>
+
+        <div className="mt-8 flex flex-wrap items-center gap-4">
+          <Link
+            href="/login"
+            className="inline-flex items-center justify-center rounded-xl bg-[#7B2FFF] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#8E4DFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF] focus:ring-offset-2 focus:ring-offset-black"
+          >
+            Ir a Login / Registro
+          </Link>
+        </div>
+      </section>
+    );
+  }
+
+  const profile = await prisma.profile.findUnique({
+    where: { id: user.id },
+    include: {
+      streamStatus: true,
+    },
+  });
+
+  if (!profile) {
+    redirect("/onboarding");
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <section className="w-full max-w-2xl rounded-2xl border border-[#7B2FFF]/40 bg-[#2A0F4F]/60 p-6 shadow-[0_0_60px_-15px_rgba(123,47,255,0.5)] backdrop-blur-md sm:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#7B2FFF]/30 pb-5">
+        <div>
+          <p className="font-mono text-xs uppercase tracking-widest text-[#7B2FFF]">
+            Telemetry // Connected
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+            @{profile.username}
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span className="rounded-full border border-[#7B2FFF] bg-[#7B2FFF]/20 px-3 py-1 font-mono text-xs font-semibold text-white">
+            {profile.role}
+          </span>
+          <form action={signOutAction}>
+            <button
+              type="submit"
+              className="rounded-xl border border-[#7B2FFF]/50 bg-black/70 px-4 py-2 font-mono text-xs font-semibold text-white transition hover:border-[#7B2FFF] hover:bg-[#7B2FFF]/20"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+              Cerrar sesión
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <div className="rounded-xl border border-[#7B2FFF]/30 bg-black/70 p-4">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-white/55">
+            Email de sesión
+          </p>
+          <p className="mt-1 font-mono text-sm text-white break-all">
+            {user.email}
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        <div className="rounded-xl border border-[#7B2FFF]/30 bg-black/70 p-4">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-white/55">
+            Nombre en iRacing
+          </p>
+          <p className="mt-1 text-sm font-medium text-white">
+            {profile.iracingName ?? "Sin configurar"}
+          </p>
         </div>
-      </main>
+
+        <div className="rounded-xl border border-[#7B2FFF]/30 bg-black/70 p-4">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-white/55">
+            Canal de Twitch
+          </p>
+          <p className="mt-1 font-mono text-sm text-white">
+            {profile.twitchUsername ? `@${profile.twitchUsername}` : "Sin vincular"}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#7B2FFF]/30 bg-black/70 p-4">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-white/55">
+            Estado de Stream (Radar)
+          </p>
+          <div className="mt-1 flex items-center gap-2 font-mono text-sm text-white">
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${
+                profile.streamStatus?.isLive ? "bg-emerald-400" : "bg-white/35"
+              }`}
+            />
+            <span>
+              {profile.streamStatus?.isLive ? "LIVE" : "OFFLINE"} ·{" "}
+              {profile.streamStatus?.source ?? "MANUAL"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-6 rounded-xl border border-[#7B2FFF]/25 bg-black/50 px-4 py-3 font-mono text-xs text-white/60">
+        PROFILE_ID: {profile.id}
+      </div>
+    </section>
+  );
+}
+
+function HomeSkeleton() {
+  return (
+    <div className="w-full max-w-2xl rounded-2xl border border-[#7B2FFF]/30 bg-[#2A0F4F]/40 p-8 animate-pulse">
+      <div className="h-6 w-44 rounded bg-[#7B2FFF]/30" />
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <div className="h-20 rounded-xl bg-black/50" />
+        <div className="h-20 rounded-xl bg-black/50" />
+      </div>
     </div>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <main className="flex flex-1 items-center justify-center px-4 py-12">
+      <Suspense fallback={<HomeSkeleton />}>
+        <HomeGate />
+      </Suspense>
+    </main>
   );
 }

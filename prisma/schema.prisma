@@ -1,0 +1,116 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  STREAMER
+  MEMBER
+}
+
+enum StreamSource {
+  MANUAL
+  TWITCH_WEBHOOK
+}
+
+enum PostCategory {
+  CLIP
+  INCIDENTE
+  SETUP
+  MEME
+  DEBATE
+}
+
+model Profile {
+  id             String   @id @db.Uuid
+  username       String   @unique
+  twitchUsername String?  @unique @map("twitch_username")
+  iracingName    String?  @map("iracing_name")
+  avatarUrl      String?  @map("avatar_url")
+  role           Role     @default(MEMBER)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  streamStatus StreamStatus?
+  posts        Post[]
+  comments     Comment[]
+  votes        Vote[]
+
+  @@map("profiles")
+}
+
+model StreamStatus {
+  id          String       @id @default(uuid()) @db.Uuid
+  userId      String       @unique @map("user_id") @db.Uuid
+  isLive      Boolean      @default(false) @map("is_live")
+  streamTitle String?      @map("stream_title")
+  gameName    String?      @map("game_name")
+  source      StreamSource
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("stream_statuses")
+}
+
+model Post {
+  id        String       @id @default(uuid()) @db.Uuid
+  authorId  String       @map("author_id") @db.Uuid
+  title     String       @db.VarChar(140)
+  content   String?      @db.Text
+  category  PostCategory
+  mediaUrl  String?      @map("media_url")
+  score     Int          @default(0)
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  author   Profile   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments Comment[]
+  votes    Vote[]
+
+  @@index([category, createdAt(sort: Desc)])
+  @@index([score(sort: Desc)])
+  @@index([authorId])
+  @@map("posts")
+}
+
+model Comment {
+  id        String   @id @default(uuid()) @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  parentId  String?  @map("parent_id") @db.Uuid
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post    Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  Profile   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
+
+  @@index([postId, createdAt(sort: Asc)])
+  @@index([authorId])
+  @@index([parentId])
+  @@map("comments")
+}
+
+model Vote {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  value     Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@index([postId])
+  @@map("votes")
+}
