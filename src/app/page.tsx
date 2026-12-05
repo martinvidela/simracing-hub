@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signOutAction } from "@/actions/auth";
+import { CreatePostForm } from "@/components/posts/create-post-form";
+import { PostFeedSection } from "@/components/posts/post-feed-section";
 import { LiveRadarStrip } from "@/components/streams/live-radar-strip";
 import { StreamStatusForm } from "@/components/streams/stream-status-form";
 import { prisma } from "@/lib/prisma";
@@ -34,7 +36,8 @@ async function HomeGate() {
         </h1>
         <p className="mt-3 text-base leading-relaxed text-white/75">
           Centro de telemetría y comunidad privada. Iniciá sesión o registrate
-          para configurar tu perfil de piloto y avisar cuando salís en vivo.
+          para configurar tu perfil de piloto, publicar en el feed y avisar
+          cuando salís en vivo.
         </p>
 
         <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -139,6 +142,8 @@ async function HomeGate() {
         initialGameName={profile.streamStatus?.gameName ?? "iRacing"}
       />
 
+      <CreatePostForm />
+
       <div className="mt-6 rounded-xl border border-[#7B2FFF]/25 bg-black/50 px-4 py-3 font-mono text-xs text-white/60">
         PROFILE_ID: {profile.id}
       </div>
@@ -171,7 +176,24 @@ function HomeSkeleton() {
   );
 }
 
-export default function HomePage() {
+function PostFeedSkeleton() {
+  return (
+    <div className="w-full max-w-4xl rounded-2xl border border-[#7B2FFF]/30 bg-[#2A0F4F]/40 p-8 animate-pulse">
+      <div className="h-6 w-48 rounded bg-[#7B2FFF]/30" />
+      <div className="mt-4 flex gap-2">
+        <div className="h-8 w-20 rounded-full bg-black/50" />
+        <div className="h-8 w-20 rounded-full bg-black/50" />
+        <div className="h-8 w-24 rounded-full bg-black/50" />
+      </div>
+      <div className="mt-6 space-y-4">
+        <div className="h-32 rounded-xl bg-black/50" />
+        <div className="h-32 rounded-xl bg-black/50" />
+      </div>
+    </div>
+  );
+}
+
+export default function HomePage(props: PageProps<"/">) {
   return (
     <main className="flex flex-1 flex-col items-center gap-6 px-4 py-10">
       <Suspense fallback={<LiveRadarSkeleton />}>
@@ -180,6 +202,10 @@ export default function HomePage() {
 
       <Suspense fallback={<HomeSkeleton />}>
         <HomeGate />
+      </Suspense>
+
+      <Suspense fallback={<PostFeedSkeleton />}>
+        <PostFeedSection searchParamsPromise={props.searchParams} />
       </Suspense>
     </main>
   );
