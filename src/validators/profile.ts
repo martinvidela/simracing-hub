@@ -1,13 +1,5 @@
 import { z } from "zod";
-
-function emptyToUndefined(value: unknown): unknown {
-  if (typeof value !== "string") {
-    return value === null ? undefined : value;
-  }
-
-  const trimmed = value.trim();
-  return trimmed === "" ? undefined : trimmed;
-}
+import { emptyToUndefined } from "@/validators/helpers";
 
 export const onboardingProfileSchema = z.object({
   username: z

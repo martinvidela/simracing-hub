@@ -1,11 +1,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { signOutAction } from "@/actions/auth";
+import { LiveRadarStrip } from "@/components/streams/live-radar-strip";
+import { StreamStatusForm } from "@/components/streams/stream-status-form";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
 
 async function HomeGate() {
+  await connection();
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -13,7 +18,7 @@ async function HomeGate() {
 
   if (!user) {
     return (
-      <section className="w-full max-w-2xl rounded-2xl border border-[#7B2FFF]/40 bg-[#2A0F4F]/60 p-8 shadow-[0_0_60px_-15px_rgba(123,47,255,0.45)] backdrop-blur-md">
+      <section className="w-full max-w-4xl rounded-2xl border border-[#7B2FFF]/40 bg-[#2A0F4F]/60 p-8 shadow-[0_0_60px_-15px_rgba(123,47,255,0.45)] backdrop-blur-md">
         <div className="flex items-center justify-between border-b border-[#7B2FFF]/30 pb-4">
           <span className="font-mono text-xs uppercase tracking-widest text-[#7B2FFF]">
             Telemetry // Standby
@@ -29,7 +34,7 @@ async function HomeGate() {
         </h1>
         <p className="mt-3 text-base leading-relaxed text-white/75">
           Centro de telemetría y comunidad privada. Iniciá sesión o registrate
-          para configurar tu perfil de piloto.
+          para configurar tu perfil de piloto y avisar cuando salís en vivo.
         </p>
 
         <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -56,7 +61,7 @@ async function HomeGate() {
   }
 
   return (
-    <section className="w-full max-w-2xl rounded-2xl border border-[#7B2FFF]/40 bg-[#2A0F4F]/60 p-6 shadow-[0_0_60px_-15px_rgba(123,47,255,0.5)] backdrop-blur-md sm:p-8">
+    <section className="w-full max-w-4xl rounded-2xl border border-[#7B2FFF]/40 bg-[#2A0F4F]/60 p-6 shadow-[0_0_60px_-15px_rgba(123,47,255,0.5)] backdrop-blur-md sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#7B2FFF]/30 pb-5">
         <div>
           <p className="font-mono text-xs uppercase tracking-widest text-[#7B2FFF]">
@@ -87,7 +92,7 @@ async function HomeGate() {
           <p className="font-mono text-[11px] uppercase tracking-wider text-white/55">
             Email de sesión
           </p>
-          <p className="mt-1 font-mono text-sm text-white break-all">
+          <p className="mt-1 break-all font-mono text-sm text-white">
             {user.email}
           </p>
         </div>
@@ -121,12 +126,18 @@ async function HomeGate() {
               }`}
             />
             <span>
-              {profile.streamStatus?.isLive ? "LIVE" : "OFFLINE"} ·{" "}
+              {profile.streamStatus?.isLive ? "EN VIVO" : "OFFLINE"} ·{" "}
               {profile.streamStatus?.source ?? "MANUAL"}
             </span>
           </div>
         </div>
       </div>
+
+      <StreamStatusForm
+        initialIsLive={profile.streamStatus?.isLive ?? false}
+        initialStreamTitle={profile.streamStatus?.streamTitle ?? null}
+        initialGameName={profile.streamStatus?.gameName ?? "iRacing"}
+      />
 
       <div className="mt-6 rounded-xl border border-[#7B2FFF]/25 bg-black/50 px-4 py-3 font-mono text-xs text-white/60">
         PROFILE_ID: {profile.id}
@@ -135,9 +146,22 @@ async function HomeGate() {
   );
 }
 
+function LiveRadarSkeleton() {
+  return (
+    <div className="w-full max-w-4xl rounded-2xl border border-[#7B2FFF]/30 bg-[#2A0F4F]/40 p-5 animate-pulse">
+      <div className="h-4 w-40 rounded bg-[#7B2FFF]/30" />
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="h-24 rounded-xl bg-black/50" />
+        <div className="h-24 rounded-xl bg-black/50" />
+        <div className="h-24 rounded-xl bg-black/50" />
+      </div>
+    </div>
+  );
+}
+
 function HomeSkeleton() {
   return (
-    <div className="w-full max-w-2xl rounded-2xl border border-[#7B2FFF]/30 bg-[#2A0F4F]/40 p-8 animate-pulse">
+    <div className="w-full max-w-4xl rounded-2xl border border-[#7B2FFF]/30 bg-[#2A0F4F]/40 p-8 animate-pulse">
       <div className="h-6 w-44 rounded bg-[#7B2FFF]/30" />
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <div className="h-20 rounded-xl bg-black/50" />
@@ -149,7 +173,11 @@ function HomeSkeleton() {
 
 export default function HomePage() {
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-12">
+    <main className="flex flex-1 flex-col items-center gap-6 px-4 py-10">
+      <Suspense fallback={<LiveRadarSkeleton />}>
+        <LiveRadarStrip />
+      </Suspense>
+
       <Suspense fallback={<HomeSkeleton />}>
         <HomeGate />
       </Suspense>
