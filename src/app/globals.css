@@ -16,6 +16,35 @@
   --font-mono: var(--font-geist-mono);
 }
 
+@theme {
+  --animate-vote-up: vote-up 280ms ease-out;
+  --animate-vote-down: vote-down 280ms ease-out;
+
+  @keyframes vote-up {
+    0% {
+      transform: translateY(0);
+    }
+    40% {
+      transform: translateY(-4px);
+    }
+    100% {
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes vote-down {
+    0% {
+      transform: translateY(0);
+    }
+    40% {
+      transform: translateY(4px);
+    }
+    100% {
+      transform: translateY(0);
+    }
+  }
+}
+
 html,
 body {
   background-color: #000000;

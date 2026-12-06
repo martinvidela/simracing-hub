@@ -1,7 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
+import { VoteControls } from "@/components/posts/vote-controls";
 import { getFeedPosts } from "@/lib/queries/posts";
+import { createClient } from "@/lib/supabase/server";
 import {
   isSafeHttpUrl,
   parsePostCategory,
@@ -31,7 +33,13 @@ export async function PostFeedSection({
     : resolvedSearchParams.category;
   const activeCategory = parsePostCategory(rawCategory);
 
-  const posts = await getFeedPosts(activeCategory);
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const posts = await getFeedPosts(activeCategory, user?.id);
+  const isAuthenticated = Boolean(user);
 
   return (
     <section
@@ -156,7 +164,12 @@ export async function PostFeedSection({
                 </div>
 
                 <h3 className="mt-3 text-lg font-semibold leading-snug text-white">
-                  {post.title}
+                  <Link
+                    href={`/post/${post.id}`}
+                    className="transition hover:text-[#7B2FFF]"
+                  >
+                    {post.title}
+                  </Link>
                 </h3>
 
                 {post.content && (
@@ -166,25 +179,34 @@ export async function PostFeedSection({
                 )}
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#7B2FFF]/20 pt-3">
-                  {safeMediaUrl ? (
-                    <a
-                      href={safeMediaUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#7B2FFF]/50 bg-[#2A0F4F]/70 px-3 py-1.5 font-mono text-xs font-semibold text-white transition hover:border-[#7B2FFF] hover:bg-[#7B2FFF]"
-                    >
-                      Abrir enlace multimedia ↗
-                    </a>
-                  ) : (
-                    <span className="font-mono text-[11px] text-white/40">
-                      Sin enlace adjunto
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <VoteControls
+                      postId={post.id}
+                      score={post.score}
+                      currentUserVote={post.currentUserVote}
+                      isAuthenticated={isAuthenticated}
+                    />
 
-                  <span className="font-mono text-xs text-white/60">
+                    {safeMediaUrl && (
+                      <a
+                        href={safeMediaUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#7B2FFF]/50 bg-[#2A0F4F]/70 px-3 py-1.5 font-mono text-xs font-semibold text-white transition hover:border-[#7B2FFF] hover:bg-[#7B2FFF]"
+                      >
+                        Abrir enlace multimedia ↗
+                      </a>
+                    )}
+                  </div>
+
+                  <Link
+                    href={`/post/${post.id}`}
+                    className="rounded-lg border border-[#7B2FFF]/35 bg-[#2A0F4F]/50 px-3 py-1.5 font-mono text-xs font-semibold text-white/85 transition hover:border-[#7B2FFF] hover:text-white"
+                  >
                     {post._count.comments}{" "}
-                    {post._count.comments === 1 ? "comentario" : "comentarios"}
-                  </span>
+                    {post._count.comments === 1 ? "comentario" : "comentarios"}{" "}
+                    →
+                  </Link>
                 </div>
               </li>
             );
