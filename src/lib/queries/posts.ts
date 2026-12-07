@@ -27,6 +27,7 @@ export async function getFeedPosts(
       content: true,
       category: true,
       mediaUrl: true,
+      mediaThumbnailUrl: true,
       score: true,
       createdAt: true,
       author: {
@@ -85,6 +86,7 @@ export async function getPostDetail(id: string, currentUserId?: string) {
         content: true,
         category: true,
         mediaUrl: true,
+        mediaThumbnailUrl: true,
         score: true,
         createdAt: true,
         author: {
@@ -158,6 +160,7 @@ export async function getPostDetail(id: string, currentUserId?: string) {
     content: post.content,
     category: post.category,
     mediaUrl: post.mediaUrl,
+    mediaThumbnailUrl: post.mediaThumbnailUrl,
     score: post.score,
     createdAt: post.createdAt,
     author: post.author,

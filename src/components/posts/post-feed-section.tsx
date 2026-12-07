@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { VoteControls } from "@/components/posts/vote-controls";
+import { MediaPreview } from "@/components/posts/media-preview";
 import { getFeedPosts } from "@/lib/queries/posts";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -108,9 +109,9 @@ export async function PostFeedSection({
       ) : (
         <ul className="mt-6 space-y-4">
           {posts.map((post) => {
-            const safeMediaUrl = isSafeHttpUrl(post.mediaUrl)
-              ? post.mediaUrl
-              : null;
+            const hasPreview =
+              isSafeHttpUrl(post.mediaUrl) &&
+              isSafeHttpUrl(post.mediaThumbnailUrl);
             const safeAvatarUrl = isSafeHttpUrl(post.author.avatarUrl)
               ? post.author.avatarUrl
               : null;
@@ -178,6 +179,16 @@ export async function PostFeedSection({
                   </p>
                 )}
 
+                {hasPreview && (
+                  <div className="mt-4">
+                    <MediaPreview
+                      mediaUrl={post.mediaUrl}
+                      mediaThumbnailUrl={post.mediaThumbnailUrl}
+                      title={post.title}
+                    />
+                  </div>
+                )}
+
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#7B2FFF]/20 pt-3">
                   <div className="flex flex-wrap items-center gap-3">
                     <VoteControls
@@ -187,15 +198,12 @@ export async function PostFeedSection({
                       isAuthenticated={isAuthenticated}
                     />
 
-                    {safeMediaUrl && (
-                      <a
-                        href={safeMediaUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#7B2FFF]/50 bg-[#2A0F4F]/70 px-3 py-1.5 font-mono text-xs font-semibold text-white transition hover:border-[#7B2FFF] hover:bg-[#7B2FFF]"
-                      >
-                        Abrir enlace multimedia ↗
-                      </a>
+                    {!hasPreview && (
+                      <MediaPreview
+                        mediaUrl={post.mediaUrl}
+                        mediaThumbnailUrl={null}
+                        title={post.title}
+                      />
                     )}
                   </div>
 

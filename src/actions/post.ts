@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
+import { extractTwitchClipSlug, getTwitchClipThumbnail } from "@/lib/twitch";
 import { createPostSchema } from "@/validators/post";
 
 export type CreatePostActionState = {
@@ -67,6 +68,15 @@ export async function createPost(
     };
   }
 
+  // Preview de clips de Twitch (fail-soft: si falla, el post se crea igual).
+  let mediaThumbnailUrl: string | null = null;
+  if (parsed.data.mediaUrl) {
+    const clipSlug = extractTwitchClipSlug(parsed.data.mediaUrl);
+    if (clipSlug) {
+      mediaThumbnailUrl = await getTwitchClipThumbnail(clipSlug);
+    }
+  }
+
   try {
     await prisma.post.create({
       data: {
@@ -75,6 +85,7 @@ export async function createPost(
         content: parsed.data.content ?? null,
         category: parsed.data.category,
         mediaUrl: parsed.data.mediaUrl ?? null,
+        mediaThumbnailUrl,
       },
     });
   } catch (error) {

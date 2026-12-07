@@ -7,7 +7,9 @@ import { CreatePostForm } from "@/components/posts/create-post-form";
 import { PostFeedSection } from "@/components/posts/post-feed-section";
 import { LiveRadarStrip } from "@/components/streams/live-radar-strip";
 import { StreamStatusForm } from "@/components/streams/stream-status-form";
+import { SyncTwitchButton } from "@/components/streams/sync-twitch-button";
 import { prisma } from "@/lib/prisma";
+import { formatStreamSource } from "@/lib/stream-source";
 import { createClient } from "@/lib/supabase/server";
 
 async function HomeGate() {
@@ -32,7 +34,7 @@ async function HomeGate() {
         </div>
 
         <h1 className="mt-6 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-          Simracing Hub
+          SimuHub
         </h1>
         <p className="mt-3 text-base leading-relaxed text-white/75">
           Centro de telemetría y comunidad privada. Iniciá sesión o registrate
@@ -130,7 +132,7 @@ async function HomeGate() {
             />
             <span>
               {profile.streamStatus?.isLive ? "EN VIVO" : "OFFLINE"} ·{" "}
-              {profile.streamStatus?.source ?? "MANUAL"}
+              {formatStreamSource(profile.streamStatus?.source)}
             </span>
           </div>
         </div>
@@ -141,6 +143,8 @@ async function HomeGate() {
         initialStreamTitle={profile.streamStatus?.streamTitle ?? null}
         initialGameName={profile.streamStatus?.gameName ?? "iRacing"}
       />
+
+      <SyncTwitchButton hasTwitchUsername={Boolean(profile.twitchUsername)} />
 
       <CreatePostForm />
 

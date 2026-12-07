@@ -35,7 +35,7 @@ async function OnboardingGate() {
             Configurá tu perfil de piloto
           </h1>
           <p className="mt-1 text-sm text-white/70">
-            Último paso antes de entrar al paddock de Simracing Hub.
+            Último paso antes de entrar al paddock de SimuHub.
           </p>
         </div>
 

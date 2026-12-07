@@ -6,6 +6,7 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
+import { ensureTwitchEventSub, getTwitchUserByLogin } from "@/lib/twitch";
 import { onboardingProfileSchema } from "@/validators/profile";
 
 export type OnboardingActionState = {
@@ -103,6 +104,17 @@ export async function completeOnboarding(
     };
   }
 
+  // Resolver twitchUserId vía Helix (fail-soft: no bloquea el guardado del perfil).
+  let twitchUserId: string | null = null;
+  if (parsed.data.twitchUsername) {
+    try {
+      const twitchUser = await getTwitchUserByLogin(parsed.data.twitchUsername);
+      twitchUserId = twitchUser?.id ?? null;
+    } catch (error) {
+      console.error("No se pudo resolver twitchUserId:", error);
+    }
+  }
+
   try {
     await prisma.$transaction(async (tx) => {
       await tx.profile.create({
@@ -110,6 +122,7 @@ export async function completeOnboarding(
           id: user.id,
           username: parsed.data.username,
           twitchUsername: parsed.data.twitchUsername,
+          twitchUserId,
           iracingName: parsed.data.iracingName,
         },
       });
@@ -136,6 +149,11 @@ export async function completeOnboarding(
     return {
       error: "Ocurrió un error al crear tu perfil. Intentá de nuevo.",
     };
+  }
+
+  if (twitchUserId) {
+    // Fail-soft: ensureTwitchEventSub nunca lanza.
+    await ensureTwitchEventSub(twitchUserId);
   }
 
   revalidatePath("/");

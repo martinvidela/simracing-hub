@@ -33,6 +33,7 @@ model Profile {
   id             String   @id @db.Uuid
   username       String   @unique
   twitchUsername String?  @unique @map("twitch_username")
+  twitchUserId   String?  @map("twitch_user_id")
   iracingName    String?  @map("iracing_name")
   avatarUrl      String?  @map("avatar_url")
   role           Role     @default(MEMBER)
@@ -43,6 +44,7 @@ model Profile {
   comments     Comment[]
   votes        Vote[]
 
+  @@index([twitchUserId])
   @@map("profiles")
 }
 
@@ -61,15 +63,16 @@ model StreamStatus {
 }
 
 model Post {
-  id        String       @id @default(uuid()) @db.Uuid
-  authorId  String       @map("author_id") @db.Uuid
-  title     String       @db.VarChar(140)
-  content   String?      @db.Text
-  category  PostCategory
-  mediaUrl  String?      @map("media_url")
-  score     Int          @default(0)
-  createdAt DateTime     @default(now()) @map("created_at")
-  updatedAt DateTime     @updatedAt @map("updated_at")
+  id                String       @id @default(uuid()) @db.Uuid
+  authorId          String       @map("author_id") @db.Uuid
+  title             String       @db.VarChar(140)
+  content           String?      @db.Text
+  category          PostCategory
+  mediaUrl          String?      @map("media_url")
+  mediaThumbnailUrl String?      @map("media_thumbnail_url")
+  score             Int          @default(0)
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
 
   author   Profile   @relation(fields: [authorId], references: [id], onDelete: Cascade)
   comments Comment[]

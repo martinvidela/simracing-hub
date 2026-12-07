@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { CommentForm } from "@/components/comments/comment-form";
 import { CommentThread } from "@/components/comments/comment-thread";
 import { VoteControls } from "@/components/posts/vote-controls";
+import { MediaPreview } from "@/components/posts/media-preview";
 import { prisma } from "@/lib/prisma";
 import { getPostDetail } from "@/lib/queries/posts";
 import { createClient } from "@/lib/supabase/server";
@@ -51,7 +52,8 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
 
   const isAuthenticated = Boolean(user);
   const hasProfile = Boolean(profile);
-  const safeMediaUrl = isSafeHttpUrl(post.mediaUrl) ? post.mediaUrl : null;
+  const hasPreview =
+    isSafeHttpUrl(post.mediaUrl) && isSafeHttpUrl(post.mediaThumbnailUrl);
   const safeAvatarUrl = isSafeHttpUrl(post.author.avatarUrl)
     ? post.author.avatarUrl
     : null;
@@ -125,6 +127,16 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
           </p>
         )}
 
+        {hasPreview && (
+          <div className="mt-5">
+            <MediaPreview
+              mediaUrl={post.mediaUrl}
+              mediaThumbnailUrl={post.mediaThumbnailUrl}
+              title={post.title}
+            />
+          </div>
+        )}
+
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#7B2FFF]/25 pt-5">
           <VoteControls
             postId={post.id}
@@ -133,15 +145,12 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
             isAuthenticated={isAuthenticated}
           />
 
-          {safeMediaUrl && (
-            <a
-              href={safeMediaUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl border border-[#7B2FFF]/60 bg-black/75 px-4 py-2 font-mono text-xs font-semibold text-white transition hover:border-[#7B2FFF] hover:bg-[#7B2FFF]"
-            >
-              Abrir enlace multimedia ↗
-            </a>
+          {!hasPreview && (
+            <MediaPreview
+              mediaUrl={post.mediaUrl}
+              mediaThumbnailUrl={null}
+              title={post.title}
+            />
           )}
         </div>
       </article>

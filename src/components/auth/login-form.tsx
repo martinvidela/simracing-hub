@@ -104,7 +104,7 @@ export function LoginForm() {
             Paddock Access
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">
-            Simracing Hub
+            SimuHub
           </h1>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full border border-[#7B2FFF]/50 bg-black/60 px-3 py-1 font-mono text-xs text-white/80">

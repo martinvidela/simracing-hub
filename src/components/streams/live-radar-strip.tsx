@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { connection } from "next/server";
 import { getLiveStreams } from "@/lib/queries/streams";
+import { formatStreamSource } from "@/lib/stream-source";
 
 const TWITCH_USERNAME_REGEX = /^[a-zA-Z0-9_]{3,25}$/;
 
@@ -113,6 +114,9 @@ export async function LiveRadarStrip() {
                 <div className="flex items-center justify-between gap-2 border-t border-[#7B2FFF]/20 pt-2.5">
                   <span className="truncate rounded-md border border-[#7B2FFF]/35 bg-[#2A0F4F]/70 px-2 py-0.5 font-mono text-[11px] text-white/90">
                     {stream.gameName ?? "iRacing"}
+                    <span className="ml-1.5 text-white/45">
+                      {formatStreamSource(stream.source)}
+                    </span>
                   </span>
 
                   {hasValidTwitch ? (
