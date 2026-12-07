@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
+import { NavAuth } from "@/components/nav/nav-auth";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -18,32 +21,55 @@ export const metadata: Metadata = {
   description: "SimuHub: comunidad de simracing con clips, setups y radar en vivo.",
 };
 
+// Se ejecuta antes del primer paint para evitar el "flash" de tema incorrecto.
+const themeInitScript = `try{var t=localStorage.getItem("simuhub-theme");document.documentElement.dataset.theme=(t==="light"||t==="dark")?t:"dark"}catch(e){document.documentElement.dataset.theme="dark"}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="es"
+      data-theme="dark"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-black text-white selection:bg-[#7B2FFF] selection:text-white">
-        <header className="sticky top-0 z-40 border-b border-[#7B2FFF]/30 bg-black/85 backdrop-blur-md">
-          <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4">
-            <Link
-              href="/"
-              className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7B2FFF]"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#7B2FFF] font-mono text-xs font-black text-white">
-                S
-              </span>
-              <span className="text-lg font-bold tracking-tight text-white">
-                Simu<span className="text-[#7B2FFF]">Hub</span>
-              </span>
-            </Link>
+      <body className="min-h-full flex flex-col bg-bg text-fg selection:bg-accent selection:text-on-accent">
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
 
-            <span className="hidden font-mono text-[11px] uppercase tracking-widest text-white/50 sm:inline">
-              Telemetry // Community
-            </span>
-          </div>
+        <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-md">
+          <nav
+            aria-label="Navegación principal"
+            className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4"
+          >
+            <div className="flex items-center gap-5">
+              <Link
+                href="/"
+                className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent font-mono text-xs font-black text-on-accent">
+                  S
+                </span>
+                <span className="text-lg font-bold tracking-tight text-fg">
+                  Simu<span className="text-accent">Hub</span>
+                </span>
+              </Link>
+
+              <Link
+                href="/twitch"
+                className="font-mono text-xs font-semibold uppercase tracking-wider text-muted transition hover:text-fg"
+              >
+                Twitch
+              </Link>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <ThemeToggle />
+              <Suspense fallback={<div className="h-8 w-24" aria-hidden="true" />}>
+                <NavAuth />
+              </Suspense>
+            </div>
+          </nav>
         </header>
+
         {children}
       </body>
     </html>

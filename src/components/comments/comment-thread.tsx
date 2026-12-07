@@ -36,20 +36,20 @@ function CommentAuthorHeader({ comment }: { comment: PostCommentItem }) {
             width={28}
             height={28}
             unoptimized
-            className="h-7 w-7 shrink-0 rounded-full border border-[#7B2FFF]/60 object-cover"
+            className="h-7 w-7 shrink-0 rounded-full border border-accent/60 object-cover"
           />
         ) : (
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#7B2FFF]/60 bg-[#2A0F4F] font-mono text-[11px] font-bold text-white">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-accent/60 bg-surface-2 font-mono text-[11px] font-bold text-fg">
             {initial}
           </div>
         )}
 
-        <span className="text-sm font-semibold text-white">
+        <span className="text-sm font-semibold text-fg">
           @{comment.author.username}
         </span>
 
         {comment.author.iracingName && (
-          <span className="font-mono text-[11px] text-white/55">
+          <span className="font-mono text-[11px] text-muted">
             {comment.author.iracingName}
           </span>
         )}
@@ -57,7 +57,7 @@ function CommentAuthorHeader({ comment }: { comment: PostCommentItem }) {
 
       <time
         dateTime={new Date(comment.createdAt).toISOString()}
-        className="font-mono text-[11px] text-white/50"
+        className="font-mono text-[11px] text-muted"
       >
         {commentDateFormatter.format(new Date(comment.createdAt))}
       </time>
@@ -74,8 +74,8 @@ export function CommentThread({
 
   if (comments.length === 0) {
     return (
-      <div className="mt-6 rounded-xl border border-[#7B2FFF]/25 bg-black/60 p-6 text-center">
-        <p className="font-mono text-sm text-white/70">
+      <div className="mt-6 rounded-xl border border-line bg-surface-2 p-6 text-center">
+        <p className="font-mono text-sm text-muted">
           Todavía no hay comentarios en este hilo. Sé el primero en opinar.
         </p>
       </div>
@@ -90,11 +90,11 @@ export function CommentThread({
         return (
           <li
             key={comment.id}
-            className="rounded-xl border border-[#7B2FFF]/35 bg-black/75 p-4 sm:p-5"
+            className="rounded-xl border border-line bg-surface-2 p-4 sm:p-5"
           >
             <CommentAuthorHeader comment={comment} />
 
-            <p className="mt-2.5 whitespace-pre-line break-words text-sm leading-relaxed text-white/85">
+            <p className="mt-2.5 whitespace-pre-line break-words text-sm leading-relaxed text-fg">
               {comment.content}
             </p>
 
@@ -105,21 +105,21 @@ export function CommentThread({
                   onClick={() =>
                     setReplyingToId(isReplying ? null : comment.id)
                   }
-                  className="font-mono text-xs font-semibold text-[#7B2FFF] transition hover:text-white"
+                  className="font-mono text-xs font-semibold text-accent transition hover:text-fg"
                 >
                   {isReplying ? "Cerrar respuesta" : "Responder"}
                 </button>
               ) : (
                 <Link
                   href="/login"
-                  className="font-mono text-xs text-white/60 transition hover:text-[#7B2FFF]"
+                  className="font-mono text-xs text-muted transition hover:text-accent"
                 >
                   Iniciá sesión para responder
                 </Link>
               )}
 
               {comment.replies.length > 0 && (
-                <span className="font-mono text-[11px] text-white/50">
+                <span className="font-mono text-[11px] text-muted">
                   {comment.replies.length}{" "}
                   {comment.replies.length === 1 ? "respuesta" : "respuestas"}
                 </span>
@@ -127,7 +127,7 @@ export function CommentThread({
             </div>
 
             {isReplying && isAuthenticated && (
-              <div className="mt-4 border-l-2 border-[#7B2FFF] pl-4">
+              <div className="mt-4 border-l-2 border-accent pl-4">
                 <CommentForm
                   postId={postId}
                   parentId={comment.id}
@@ -139,14 +139,14 @@ export function CommentThread({
             )}
 
             {comment.replies.length > 0 && (
-              <ul className="mt-4 space-y-3 border-l-2 border-[#7B2FFF]/45 pl-4">
+              <ul className="mt-4 space-y-3 border-l-2 border-accent/45 pl-4">
                 {comment.replies.map((reply) => (
                   <li
                     key={reply.id}
-                    className="rounded-xl border border-[#7B2FFF]/25 bg-[#2A0F4F]/35 p-3.5"
+                    className="rounded-xl border border-line bg-surface-2 p-3.5"
                   >
                     <CommentAuthorHeader comment={reply} />
-                    <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-white/85">
+                    <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-fg">
                       {reply.content}
                     </p>
                   </li>

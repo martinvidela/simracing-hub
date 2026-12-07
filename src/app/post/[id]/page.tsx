@@ -64,18 +64,18 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
       <div className="flex items-center justify-between gap-4">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 rounded-xl border border-[#7B2FFF]/40 bg-[#2A0F4F]/60 px-4 py-2 font-mono text-xs font-semibold text-white transition hover:border-[#7B2FFF] hover:bg-[#7B2FFF]/30"
+          className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 font-mono text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent-soft"
         >
           ← Volver al feed
         </Link>
 
-        <span className="font-mono text-[11px] uppercase tracking-widest text-white/50">
+        <span className="font-mono text-[11px] uppercase tracking-widest text-muted">
           THREAD // {post.id.slice(0, 8)}
         </span>
       </div>
 
-      <article className="rounded-2xl border border-[#7B2FFF]/40 bg-[#2A0F4F]/60 p-6 shadow-[0_0_60px_-15px_rgba(123,47,255,0.5)] backdrop-blur-md sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#7B2FFF]/30 pb-4">
+      <article className="rounded-2xl border border-line bg-surface p-6 shadow-glow backdrop-blur-md sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
           <div className="flex items-center gap-3">
             {safeAvatarUrl ? (
               <Image
@@ -84,20 +84,20 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
                 width={40}
                 height={40}
                 unoptimized
-                className="h-10 w-10 shrink-0 rounded-full border border-[#7B2FFF]/60 object-cover"
+                className="h-10 w-10 shrink-0 rounded-full border border-accent/60 object-cover"
               />
             ) : (
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#7B2FFF]/60 bg-black/80 font-mono text-xs font-bold text-white">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-accent/60 bg-surface-2 font-mono text-xs font-bold text-fg">
                 {initial}
               </div>
             )}
 
             <div>
-              <p className="text-sm font-semibold text-white">
+              <p className="text-sm font-semibold text-fg">
                 @{post.author.username}
               </p>
               {post.author.iracingName && (
-                <p className="font-mono text-xs text-white/60">
+                <p className="font-mono text-xs text-muted">
                   {post.author.iracingName}
                 </p>
               )}
@@ -105,24 +105,24 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <span className="rounded-md border border-[#7B2FFF]/50 bg-[#7B2FFF]/25 px-3 py-1 font-mono text-xs font-semibold uppercase text-white">
+            <span className="rounded-md border border-accent/50 bg-accent-soft px-3 py-1 font-mono text-xs font-semibold uppercase text-fg">
               {POST_CATEGORY_LABELS[post.category]}
             </span>
             <time
               dateTime={post.createdAt.toISOString()}
-              className="font-mono text-xs text-white/60"
+              className="font-mono text-xs text-muted"
             >
               {detailDateFormatter.format(post.createdAt)}
             </time>
           </div>
         </div>
 
-        <h1 className="mt-5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+        <h1 className="mt-5 text-2xl font-bold tracking-tight text-fg sm:text-3xl">
           {post.title}
         </h1>
 
         {post.content && (
-          <p className="mt-4 whitespace-pre-line break-words text-base leading-relaxed text-white/85">
+          <p className="mt-4 whitespace-pre-line break-words text-base leading-relaxed text-fg">
             {post.content}
           </p>
         )}
@@ -137,7 +137,7 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
           </div>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#7B2FFF]/25 pt-5">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
           <VoteControls
             postId={post.id}
             score={post.score}
@@ -157,14 +157,14 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
 
       <section
         aria-label="Comentarios del post"
-        className="rounded-2xl border border-[#7B2FFF]/40 bg-[#2A0F4F]/60 p-6 shadow-[0_0_50px_-15px_rgba(123,47,255,0.4)] backdrop-blur-md sm:p-8"
+        className="rounded-2xl border border-line bg-surface p-6 shadow-glow backdrop-blur-md sm:p-8"
       >
-        <div className="flex items-center justify-between border-b border-[#7B2FFF]/30 pb-4">
+        <div className="flex items-center justify-between border-b border-line pb-4">
           <div>
-            <p className="font-mono text-xs uppercase tracking-widest text-[#7B2FFF]">
+            <p className="font-mono text-xs uppercase tracking-widest text-accent">
               Radio // Comments
             </p>
-            <h2 className="mt-1 text-xl font-bold text-white">
+            <h2 className="mt-1 text-xl font-bold text-fg">
               Comentarios ({post.totalComments})
             </h2>
           </div>
@@ -172,25 +172,25 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
 
         <div className="mt-5">
           {!isAuthenticated ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#7B2FFF]/30 bg-black/70 p-4">
-              <p className="text-sm text-white/75">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-4">
+              <p className="text-sm text-muted">
                 Iniciá sesión para votar o dejar un comentario en este post.
               </p>
               <Link
                 href="/login"
-                className="rounded-xl bg-[#7B2FFF] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#8E4DFF]"
+                className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent/85"
               >
                 Iniciar sesión
               </Link>
             </div>
           ) : !hasProfile ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#7B2FFF]/30 bg-black/70 p-4">
-              <p className="text-sm text-white/75">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-4">
+              <p className="text-sm text-muted">
                 Completá tu perfil de piloto para poder comentar y votar.
               </p>
               <Link
                 href="/onboarding"
-                className="rounded-xl bg-[#7B2FFF] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#8E4DFF]"
+                className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent/85"
               >
                 Completar perfil
               </Link>
@@ -213,15 +213,15 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
 function PostDetailSkeleton() {
   return (
     <div className="w-full max-w-4xl space-y-6 animate-pulse">
-      <div className="h-9 w-36 rounded-xl bg-[#2A0F4F]/50" />
-      <div className="rounded-2xl border border-[#7B2FFF]/30 bg-[#2A0F4F]/40 p-8">
-        <div className="h-6 w-48 rounded bg-[#7B2FFF]/30" />
-        <div className="mt-4 h-8 w-3/4 rounded bg-black/50" />
-        <div className="mt-4 h-24 w-full rounded-xl bg-black/50" />
+      <div className="h-9 w-36 rounded-xl bg-surface-2" />
+      <div className="rounded-2xl border border-line bg-surface p-8">
+        <div className="h-6 w-48 rounded bg-accent-soft" />
+        <div className="mt-4 h-8 w-3/4 rounded bg-surface-2" />
+        <div className="mt-4 h-24 w-full rounded-xl bg-surface-2" />
       </div>
-      <div className="rounded-2xl border border-[#7B2FFF]/30 bg-[#2A0F4F]/40 p-8">
-        <div className="h-6 w-40 rounded bg-[#7B2FFF]/30" />
-        <div className="mt-4 h-24 w-full rounded-xl bg-black/50" />
+      <div className="rounded-2xl border border-line bg-surface p-8">
+        <div className="h-6 w-40 rounded bg-accent-soft" />
+        <div className="mt-4 h-24 w-full rounded-xl bg-surface-2" />
       </div>
     </div>
   );

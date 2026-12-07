@@ -111,17 +111,17 @@ export function VoteControls({
   return (
     <div className="flex flex-col items-start gap-2">
       <div className="inline-flex items-center gap-3">
-        <div className="inline-flex items-center gap-0.5 rounded-xl border border-[#7B2FFF]/40 bg-[#2A0F4F] p-1">
+        <div className="inline-flex items-center gap-0.5 rounded-xl border border-line bg-surface-2 p-1">
           <button
             type="button"
             onClick={() => handleVote(1)}
             disabled={isPending}
             aria-pressed={isUpActive}
             aria-label="Voto positivo"
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7B2FFF] disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${
               isUpActive
-                ? "bg-[#7B2FFF] text-white"
-                : "bg-black/40 text-white/75 hover:bg-black/70 hover:text-white"
+                ? "bg-accent text-on-accent"
+                : "bg-surface-2 text-muted hover:bg-surface-2 hover:text-fg"
             }`}
           >
             <span
@@ -143,10 +143,10 @@ export function VoteControls({
             disabled={isPending}
             aria-pressed={isDownActive}
             aria-label="Voto negativo"
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-fg disabled:cursor-not-allowed disabled:opacity-60 ${
               isDownActive
-                ? "bg-white text-black"
-                : "bg-black/40 text-white/75 hover:bg-black/70 hover:text-white"
+                ? "bg-fg text-bg"
+                : "bg-surface-2 text-muted hover:bg-surface-2 hover:text-fg"
             }`}
           >
             <span
@@ -165,7 +165,7 @@ export function VoteControls({
 
         <span
           aria-label="Puntaje neto del post"
-          className="min-w-8 font-mono text-sm font-bold tabular-nums text-white"
+          className="min-w-8 font-mono text-sm font-bold tabular-nums text-fg"
         >
           {optimisticState.score}
         </span>
@@ -174,12 +174,12 @@ export function VoteControls({
       {showAuthNotice && (
         <div
           role="alert"
-          className="rounded-lg border border-[#7B2FFF]/50 bg-[#2A0F4F] px-3 py-2 font-mono text-[11px] text-white"
+          className="rounded-lg border border-accent/50 bg-surface-2 px-3 py-2 font-mono text-[11px] text-fg"
         >
           Para votar tenés que estar registrado.{" "}
           <Link
             href="/login"
-            className="font-semibold text-[#7B2FFF] underline underline-offset-2 hover:text-white"
+            className="font-semibold text-accent underline underline-offset-2 hover:text-fg"
           >
             Iniciar sesión / Registrarme
           </Link>
@@ -187,7 +187,7 @@ export function VoteControls({
       )}
 
       {errorMessage && (
-        <p role="alert" className="font-mono text-[11px] text-red-300">
+        <p role="alert" className="font-mono text-[11px] text-danger">
           {errorMessage}
         </p>
       )}

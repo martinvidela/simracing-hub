@@ -20,19 +20,19 @@ export function OnboardingForm({ userEmail }: OnboardingFormProps) {
 
   return (
     <form action={formAction} className="space-y-5">
-      <div className="rounded-xl border border-[#7B2FFF]/30 bg-black/60 px-4 py-3">
-        <p className="font-mono text-[11px] uppercase tracking-wider text-white/60">
+      <div className="rounded-xl border border-line bg-surface-2 px-4 py-3">
+        <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
           Cuenta verificada
         </p>
-        <p className="mt-0.5 font-mono text-sm text-white">{userEmail}</p>
+        <p className="mt-0.5 font-mono text-sm text-fg">{userEmail}</p>
       </div>
 
       <div>
         <label
           htmlFor="username"
-          className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-white/80"
+          className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
         >
-          Username de comunidad <span className="text-[#7B2FFF]">*</span>
+          Username de comunidad <span className="text-accent">*</span>
         </label>
         <input
           id="username"
@@ -42,10 +42,10 @@ export function OnboardingForm({ userEmail }: OnboardingFormProps) {
           minLength={3}
           maxLength={24}
           placeholder="marto36"
-          className="w-full rounded-xl border border-[#7B2FFF]/40 bg-black/80 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[#7B2FFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF]/40"
+          className="w-full rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
         />
         {state.fieldErrors?.username?.[0] && (
-          <p className="mt-1.5 text-xs text-red-300">
+          <p className="mt-1.5 text-xs text-danger">
             {state.fieldErrors.username[0]}
           </p>
         )}
@@ -54,10 +54,10 @@ export function OnboardingForm({ userEmail }: OnboardingFormProps) {
       <div>
         <label
           htmlFor="twitchUsername"
-          className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-white/80"
+          className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
         >
           Usuario de Twitch{" "}
-          <span className="font-sans text-[11px] normal-case text-white/50">
+          <span className="font-sans text-[11px] normal-case text-muted">
             (opcional)
           </span>
         </label>
@@ -67,13 +67,13 @@ export function OnboardingForm({ userEmail }: OnboardingFormProps) {
           type="text"
           maxLength={25}
           placeholder="marto36"
-          className="w-full rounded-xl border border-[#7B2FFF]/40 bg-black/80 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[#7B2FFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF]/40"
+          className="w-full rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
         />
-        <p className="mt-1 text-xs text-white/50">
+        <p className="mt-1 text-xs text-muted">
           Dejalo vacío si no hacés streams.
         </p>
         {state.fieldErrors?.twitchUsername?.[0] && (
-          <p className="mt-1.5 text-xs text-red-300">
+          <p className="mt-1.5 text-xs text-danger">
             {state.fieldErrors.twitchUsername[0]}
           </p>
         )}
@@ -82,10 +82,10 @@ export function OnboardingForm({ userEmail }: OnboardingFormProps) {
       <div>
         <label
           htmlFor="iracingName"
-          className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-white/80"
+          className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
         >
           Nombre en iRacing{" "}
-          <span className="font-sans text-[11px] normal-case text-white/50">
+          <span className="font-sans text-[11px] normal-case text-muted">
             (opcional)
           </span>
         </label>
@@ -95,10 +95,10 @@ export function OnboardingForm({ userEmail }: OnboardingFormProps) {
           type="text"
           maxLength={50}
           placeholder="Martin Garcia"
-          className="w-full rounded-xl border border-[#7B2FFF]/40 bg-black/80 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[#7B2FFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF]/40"
+          className="w-full rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
         />
         {state.fieldErrors?.iracingName?.[0] && (
-          <p className="mt-1.5 text-xs text-red-300">
+          <p className="mt-1.5 text-xs text-danger">
             {state.fieldErrors.iracingName[0]}
           </p>
         )}
@@ -107,7 +107,7 @@ export function OnboardingForm({ userEmail }: OnboardingFormProps) {
       {state.error && (
         <div
           role="alert"
-          className="rounded-xl border border-red-500/50 bg-red-950/50 px-4 py-3 text-sm text-red-200"
+          className="rounded-xl border border-danger/50 bg-danger/10 px-4 py-3 text-sm text-danger"
         >
           {state.error}
         </div>
@@ -116,7 +116,7 @@ export function OnboardingForm({ userEmail }: OnboardingFormProps) {
       <button
         type="submit"
         disabled={isPending}
-        className="w-full rounded-xl bg-[#7B2FFF] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#8E4DFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF] focus:ring-offset-2 focus:ring-offset-black disabled:cursor-not-allowed disabled:opacity-60"
+        className="w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-on-accent transition hover:bg-accent/85 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isPending ? "Guardando licencia de piloto..." : "Completar perfil"}
       </button>

@@ -45,10 +45,10 @@ export function CommentForm({
           minLength={1}
           maxLength={1000}
           placeholder={placeholder}
-          className="w-full resize-y rounded-xl border border-[#7B2FFF]/40 bg-black/90 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[#7B2FFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF]/40"
+          className="w-full resize-y rounded-xl border border-line bg-bg px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
         />
         {state.fieldErrors?.content?.[0] && (
-          <p className="mt-1.5 text-xs text-red-300">
+          <p className="mt-1.5 text-xs text-danger">
             {state.fieldErrors.content[0]}
           </p>
         )}
@@ -57,7 +57,7 @@ export function CommentForm({
       {state.error && !state.fieldErrors?.content?.[0] && (
         <div
           role="alert"
-          className="rounded-xl border border-red-500/50 bg-red-950/50 px-3.5 py-2.5 text-xs text-red-200"
+          className="rounded-xl border border-danger/50 bg-danger/10 px-3.5 py-2.5 text-xs text-danger"
         >
           {state.error}
         </div>
@@ -66,7 +66,7 @@ export function CommentForm({
       {state.successMessage && !state.error && (
         <div
           role="status"
-          className="rounded-xl border border-[#7B2FFF] bg-[#7B2FFF]/20 px-3.5 py-2 text-xs text-white"
+          className="rounded-xl border border-accent bg-accent-soft px-3.5 py-2 text-xs text-fg"
         >
           {state.successMessage}
         </div>
@@ -77,7 +77,7 @@ export function CommentForm({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-xl border border-[#7B2FFF]/35 bg-black/70 px-3.5 py-2 font-mono text-xs text-white/75 transition hover:border-[#7B2FFF] hover:text-white"
+            className="rounded-xl border border-line bg-surface-2 px-3.5 py-2 font-mono text-xs text-muted transition hover:border-accent hover:text-fg"
           >
             Cancelar
           </button>
@@ -85,7 +85,7 @@ export function CommentForm({
         <button
           type="submit"
           disabled={isPending}
-          className="rounded-xl bg-[#7B2FFF] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#8E4DFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF] focus:ring-offset-2 focus:ring-offset-black disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent/85 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isPending ? "Enviando..." : submitLabel}
         </button>

@@ -7,7 +7,7 @@ type MediaPreviewProps = {
 };
 
 const externalLinkClass =
-  "inline-flex items-center gap-1.5 rounded-lg border border-[#7B2FFF]/50 bg-[#2A0F4F]/70 px-3 py-1.5 font-mono text-xs font-semibold text-white transition hover:border-[#7B2FFF] hover:bg-[#7B2FFF]";
+  "inline-flex items-center gap-1.5 rounded-lg border border-accent/50 bg-surface-2 px-3 py-1.5 font-mono text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent hover:text-on-accent";
 
 export function MediaPreview({
   mediaUrl,
@@ -37,7 +37,7 @@ export function MediaPreview({
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Ver clip en Twitch: ${title}`}
-      className="group relative block aspect-video w-full overflow-hidden rounded-xl border border-[#7B2FFF]/40 bg-black focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7B2FFF]"
+      className="group relative block aspect-video w-full overflow-hidden rounded-xl border border-line bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       {/* <img> a propósito: next/image bloquearía subdominios de Twitch no listados. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -50,7 +50,7 @@ export function MediaPreview({
       />
 
       <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/10">
-        <span className="flex h-12 w-12 items-center justify-center rounded-full border border-white/40 bg-[#2A0F4F]/75 text-white backdrop-blur-sm transition group-hover:border-[#7B2FFF] group-hover:bg-[#7B2FFF]">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full border border-white/40 bg-black/60 text-white backdrop-blur-sm transition group-hover:border-accent group-hover:bg-accent">
           <svg
             viewBox="0 0 24 24"
             width="20"
@@ -64,7 +64,7 @@ export function MediaPreview({
         </span>
       </span>
 
-      <span className="absolute bottom-2 left-2 rounded-md border border-[#7B2FFF]/60 bg-black/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+      <span className="absolute bottom-2 left-2 rounded-md border border-accent/60 bg-black/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
         Ver clip en Twitch
       </span>
     </a>

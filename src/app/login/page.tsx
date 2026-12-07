@@ -18,11 +18,11 @@ async function LoginGate() {
 
 function LoginSkeleton() {
   return (
-    <div className="w-full max-w-md rounded-2xl border border-[#7B2FFF]/30 bg-[#2A0F4F]/40 p-8 animate-pulse">
-      <div className="h-6 w-36 rounded bg-[#7B2FFF]/30" />
-      <div className="mt-6 h-10 w-full rounded-xl bg-black/50" />
-      <div className="mt-4 h-10 w-full rounded-xl bg-black/50" />
-      <div className="mt-6 h-11 w-full rounded-xl bg-[#7B2FFF]/40" />
+    <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-8 animate-pulse">
+      <div className="h-6 w-36 rounded bg-accent-soft" />
+      <div className="mt-6 h-10 w-full rounded-xl bg-surface-2" />
+      <div className="mt-4 h-10 w-full rounded-xl bg-surface-2" />
+      <div className="mt-6 h-11 w-full rounded-xl bg-accent/40" />
     </div>
   );
 }

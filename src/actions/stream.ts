@@ -106,6 +106,7 @@ export async function updateStreamStatus(
   }
 
   revalidatePath("/");
+  revalidatePath("/twitch");
 
   return {
     successMessage: parsed.data.isLive
@@ -224,6 +225,7 @@ export async function syncMyTwitchStatus(
   }
 
   revalidatePath("/");
+  revalidatePath("/twitch");
 
   return {
     successMessage: live

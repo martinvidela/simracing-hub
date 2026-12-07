@@ -30,29 +30,29 @@ export function StreamStatusForm({
   return (
     <form
       action={formAction}
-      className="mt-6 rounded-xl border border-[#7B2FFF]/40 bg-black/70 p-5"
+      className="mt-6 rounded-xl border border-line bg-surface-2 p-5"
     >
       <input type="hidden" name="isLive" value={isLive ? "true" : "false"} />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#7B2FFF]/25 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-widest text-[#7B2FFF]">
+          <p className="font-mono text-[11px] uppercase tracking-widest text-accent">
             Control de Radar Manual
           </p>
-          <h2 className="mt-0.5 text-base font-semibold text-white">
+          <h2 className="mt-0.5 text-base font-semibold text-fg">
             Avisar estado de stream
           </h2>
         </div>
 
-        <div className="inline-flex rounded-xl border border-[#7B2FFF]/35 bg-[#2A0F4F]/50 p-1">
+        <div className="inline-flex rounded-xl border border-line bg-surface-2 p-1">
           <button
             type="button"
             onClick={() => setIsLive(false)}
             aria-pressed={!isLive}
             className={`rounded-lg px-3 py-1.5 font-mono text-xs font-semibold transition ${
               !isLive
-                ? "bg-black text-white border border-[#7B2FFF]/50"
-                : "text-white/65 hover:text-white"
+                ? "bg-bg text-fg border border-accent/50"
+                : "text-muted hover:text-fg"
             }`}
           >
             OFFLINE
@@ -63,8 +63,8 @@ export function StreamStatusForm({
             aria-pressed={isLive}
             className={`rounded-lg px-3 py-1.5 font-mono text-xs font-semibold transition ${
               isLive
-                ? "bg-[#7B2FFF] text-white shadow-sm"
-                : "text-white/65 hover:text-white"
+                ? "bg-accent text-on-accent shadow-sm"
+                : "text-muted hover:text-fg"
             }`}
           >
             EN VIVO
@@ -76,10 +76,10 @@ export function StreamStatusForm({
         <div>
           <label
             htmlFor="streamTitle"
-            className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-white/80"
+            className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
           >
             Título del stream{" "}
-            <span className="font-sans text-[11px] normal-case text-white/50">
+            <span className="font-sans text-[11px] normal-case text-muted">
               (opcional)
             </span>
           </label>
@@ -91,10 +91,10 @@ export function StreamStatusForm({
             value={streamTitle}
             onChange={(event) => setStreamTitle(event.target.value)}
             placeholder="Ej: Práctica GT3 en Spa"
-            className="w-full rounded-xl border border-[#7B2FFF]/40 bg-black/90 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[#7B2FFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF]/40"
+            className="w-full rounded-xl border border-line bg-bg px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
           />
           {state.fieldErrors?.streamTitle?.[0] && (
-            <p className="mt-1.5 text-xs text-red-300">
+            <p className="mt-1.5 text-xs text-danger">
               {state.fieldErrors.streamTitle[0]}
             </p>
           )}
@@ -103,10 +103,10 @@ export function StreamStatusForm({
         <div>
           <label
             htmlFor="gameName"
-            className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-white/80"
+            className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
           >
             Simulador{" "}
-            <span className="font-sans text-[11px] normal-case text-white/50">
+            <span className="font-sans text-[11px] normal-case text-muted">
               (opcional)
             </span>
           </label>
@@ -118,10 +118,10 @@ export function StreamStatusForm({
             value={gameName}
             onChange={(event) => setGameName(event.target.value)}
             placeholder="iRacing"
-            className="w-full rounded-xl border border-[#7B2FFF]/40 bg-black/90 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[#7B2FFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF]/40"
+            className="w-full rounded-xl border border-line bg-bg px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
           />
           {state.fieldErrors?.gameName?.[0] && (
-            <p className="mt-1.5 text-xs text-red-300">
+            <p className="mt-1.5 text-xs text-danger">
               {state.fieldErrors.gameName[0]}
             </p>
           )}
@@ -131,7 +131,7 @@ export function StreamStatusForm({
       {state.error && (
         <div
           role="alert"
-          className="mt-4 rounded-xl border border-red-500/50 bg-red-950/50 px-4 py-3 text-sm text-red-200"
+          className="mt-4 rounded-xl border border-danger/50 bg-danger/10 px-4 py-3 text-sm text-danger"
         >
           {state.error}
         </div>
@@ -140,16 +140,16 @@ export function StreamStatusForm({
       {state.successMessage && !state.error && (
         <div
           role="status"
-          className="mt-4 rounded-xl border border-[#7B2FFF] bg-[#7B2FFF]/20 px-4 py-3 text-sm text-white"
+          className="mt-4 rounded-xl border border-accent bg-accent-soft px-4 py-3 text-sm text-fg"
         >
           {state.successMessage}
         </div>
       )}
 
       <div className="mt-4 flex items-center justify-between gap-4">
-        <p className="font-mono text-[11px] text-white/55">
+        <p className="font-mono text-[11px] text-muted">
           Estado seleccionado:{" "}
-          <span className={isLive ? "text-emerald-400" : "text-white/75"}>
+          <span className={isLive ? "text-live" : "text-muted"}>
             {isLive ? "EN VIVO" : "OFFLINE"}
           </span>
         </p>
@@ -157,7 +157,7 @@ export function StreamStatusForm({
         <button
           type="submit"
           disabled={isPending}
-          className="rounded-xl bg-[#7B2FFF] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#8E4DFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF] focus:ring-offset-2 focus:ring-offset-black disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent transition hover:bg-accent/85 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isPending ? "Actualizando..." : "Guardar estado"}
         </button>

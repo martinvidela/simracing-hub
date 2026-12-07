@@ -97,23 +97,23 @@ export function LoginForm() {
   }
 
   return (
-    <div className="w-full max-w-md rounded-2xl border border-[#7B2FFF]/40 bg-[#2A0F4F]/60 p-6 shadow-[0_0_50px_-15px_rgba(123,47,255,0.5)] backdrop-blur-md sm:p-8">
-      <div className="mb-6 flex items-center justify-between border-b border-[#7B2FFF]/30 pb-4">
+    <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-glow backdrop-blur-md sm:p-8">
+      <div className="mb-6 flex items-center justify-between border-b border-line pb-4">
         <div>
-          <p className="font-mono text-xs tracking-widest text-[#7B2FFF] uppercase">
+          <p className="font-mono text-xs tracking-widest text-accent uppercase">
             Paddock Access
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-fg">
             SimuHub
           </h1>
         </div>
-        <span className="inline-flex items-center gap-2 rounded-full border border-[#7B2FFF]/50 bg-black/60 px-3 py-1 font-mono text-xs text-white/80">
-          <span className="h-2 w-2 rounded-full bg-[#7B2FFF]" />
+        <span className="inline-flex items-center gap-2 rounded-full border border-accent/50 bg-surface-2 px-3 py-1 font-mono text-xs text-fg">
+          <span className="h-2 w-2 rounded-full bg-accent" />
           AUTH
         </span>
       </div>
 
-      <div className="mb-6 grid grid-cols-2 gap-2 rounded-xl bg-black/60 p-1 border border-[#7B2FFF]/25">
+      <div className="mb-6 grid grid-cols-2 gap-2 rounded-xl bg-surface-2 p-1 border border-line">
         <button
           type="button"
           onClick={() => {
@@ -123,8 +123,8 @@ export function LoginForm() {
           }}
           className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
             mode === "login"
-              ? "bg-[#7B2FFF] text-white shadow-sm"
-              : "text-white/70 hover:text-white"
+              ? "bg-accent text-on-accent shadow-sm"
+              : "text-muted hover:text-fg"
           }`}
         >
           Iniciar sesión
@@ -138,8 +138,8 @@ export function LoginForm() {
           }}
           className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
             mode === "register"
-              ? "bg-[#7B2FFF] text-white shadow-sm"
-              : "text-white/70 hover:text-white"
+              ? "bg-accent text-on-accent shadow-sm"
+              : "text-muted hover:text-fg"
           }`}
         >
           Crear cuenta
@@ -150,7 +150,7 @@ export function LoginForm() {
         <div>
           <label
             htmlFor="email"
-            className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-white/80"
+            className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
           >
             Email
           </label>
@@ -163,14 +163,14 @@ export function LoginForm() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="piloto@simracing.gg"
-            className="w-full rounded-xl border border-[#7B2FFF]/40 bg-black/80 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[#7B2FFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF]/40"
+            className="w-full rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
           />
         </div>
 
         <div>
           <label
             htmlFor="password"
-            className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-white/80"
+            className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
           >
             Contraseña
           </label>
@@ -186,14 +186,14 @@ export function LoginForm() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder="Mínimo 6 caracteres"
-            className="w-full rounded-xl border border-[#7B2FFF]/40 bg-black/80 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[#7B2FFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF]/40"
+            className="w-full rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
           />
         </div>
 
         {errorMessage && (
           <div
             role="alert"
-            className="rounded-xl border border-red-500/50 bg-red-950/50 px-4 py-3 text-sm text-red-200"
+            className="rounded-xl border border-danger/50 bg-danger/10 px-4 py-3 text-sm text-danger"
           >
             {errorMessage}
           </div>
@@ -202,7 +202,7 @@ export function LoginForm() {
         {infoMessage && (
           <div
             role="status"
-            className="rounded-xl border border-[#7B2FFF] bg-[#7B2FFF]/20 px-4 py-3 text-sm text-white"
+            className="rounded-xl border border-accent bg-accent-soft px-4 py-3 text-sm text-fg"
           >
             {infoMessage}
           </div>
@@ -211,7 +211,7 @@ export function LoginForm() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="mt-2 w-full rounded-xl bg-[#7B2FFF] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#8E4DFF] focus:outline-none focus:ring-2 focus:ring-[#7B2FFF] focus:ring-offset-2 focus:ring-offset-black disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-2 w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-on-accent transition hover:bg-accent/85 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting
             ? "Procesando telemetría..."
