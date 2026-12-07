@@ -16,6 +16,13 @@ export const votePostSchema = z.object({
 
 export type VotePostInput = z.infer<typeof votePostSchema>;
 
+export const votePollSchema = z.object({
+  postId: z.string().uuid("Identificador de publicación inválido."),
+  optionId: z.string().uuid("Identificador de opción inválido."),
+});
+
+export type VotePollInput = z.infer<typeof votePollSchema>;
+
 export const createCommentSchema = z.object({
   postId: z.string().uuid("Identificador de publicación inválido."),
   parentId: z.preprocess(

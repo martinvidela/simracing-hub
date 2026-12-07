@@ -39,6 +39,29 @@ export function parsePostCategory(value: unknown): PostCategory | undefined {
   return POST_CATEGORIES.find((category) => category === value);
 }
 
+function cleanPollOptions(value: unknown): unknown {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  if (!Array.isArray(value)) {
+    return value;
+  }
+
+  const cleaned: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") {
+      return value;
+    }
+    const trimmed = item.trim();
+    if (trimmed.length > 0) {
+      cleaned.push(trimmed);
+    }
+  }
+
+  return cleaned.length === 0 ? undefined : cleaned;
+}
+
 export const createPostSchema = z.object({
   title: z
     .string({
@@ -66,6 +89,19 @@ export const createPostSchema = z.object({
         (value) => isSafeHttpUrl(value),
         "La URL debe ser válida y usar protocolo http:// o https://.",
       )
+      .optional(),
+  ),
+  pollOptions: z.preprocess(
+    cleanPollOptions,
+    z
+      .array(
+        z
+          .string()
+          .min(1, "Cada opción debe tener al menos 1 carácter.")
+          .max(80, "Cada opción no puede superar los 80 caracteres."),
+      )
+      .min(2, "La encuesta debe tener al menos 2 opciones.")
+      .max(4, "La encuesta puede tener hasta 4 opciones.")
       .optional(),
   ),
 });

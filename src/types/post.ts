@@ -1,5 +1,18 @@
 export type VoteValue = 1 | -1 | null;
 
+export type PollOptionItem = {
+  id: string;
+  label: string;
+  position: number;
+  votesCount: number;
+};
+
+export type PostPoll = {
+  totalVotes: number;
+  userVotedOptionId: string | null;
+  options: PollOptionItem[];
+};
+
 export type PostCommentItem = {
   id: string;
   parentId: string | null;

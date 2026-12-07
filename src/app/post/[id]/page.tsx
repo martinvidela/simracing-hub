@@ -5,8 +5,10 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { CommentForm } from "@/components/comments/comment-form";
 import { CommentThread } from "@/components/comments/comment-thread";
-import { VoteControls } from "@/components/posts/vote-controls";
+import { DeletePostButton } from "@/components/posts/delete-post-button";
 import { MediaPreview } from "@/components/posts/media-preview";
+import { PollCard } from "@/components/posts/poll-card";
+import { VoteControls } from "@/components/posts/vote-controls";
 import { prisma } from "@/lib/prisma";
 import { getPostDetail } from "@/lib/queries/posts";
 import { createClient } from "@/lib/supabase/server";
@@ -41,7 +43,7 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
     user
       ? prisma.profile.findUnique({
           where: { id: user.id },
-          select: { id: true },
+          select: { id: true, role: true },
         })
       : Promise.resolve(null),
   ]);
@@ -52,6 +54,9 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
 
   const isAuthenticated = Boolean(user);
   const hasProfile = Boolean(profile);
+  const canDelete = Boolean(
+    user && (post.authorId === user.id || profile?.role === "ADMIN"),
+  );
   const hasPreview =
     isSafeHttpUrl(post.mediaUrl) && isSafeHttpUrl(post.mediaThumbnailUrl);
   const safeAvatarUrl = isSafeHttpUrl(post.author.avatarUrl)
@@ -114,6 +119,9 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
             >
               {detailDateFormatter.format(post.createdAt)}
             </time>
+            {canDelete && (
+              <DeletePostButton postId={post.id} redirectToHome />
+            )}
           </div>
         </div>
 
@@ -135,6 +143,14 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
               title={post.title}
             />
           </div>
+        )}
+
+        {post.poll && (
+          <PollCard
+            postId={post.id}
+            poll={post.poll}
+            isAuthenticated={isAuthenticated}
+          />
         )}
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">

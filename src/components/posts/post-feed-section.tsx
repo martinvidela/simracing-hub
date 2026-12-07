@@ -1,8 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
-import { VoteControls } from "@/components/posts/vote-controls";
+import { DeletePostButton } from "@/components/posts/delete-post-button";
 import { MediaPreview } from "@/components/posts/media-preview";
+import { PollCard } from "@/components/posts/poll-card";
+import { VoteControls } from "@/components/posts/vote-controls";
+import { prisma } from "@/lib/prisma";
 import { getFeedPosts } from "@/lib/queries/posts";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -39,8 +42,17 @@ export async function PostFeedSection({
     data: { user },
   } = await supabase.auth.getUser();
 
-  const posts = await getFeedPosts(activeCategory, user?.id);
+  const [posts, currentProfile] = await Promise.all([
+    getFeedPosts(activeCategory, user?.id),
+    user
+      ? prisma.profile.findUnique({
+          where: { id: user.id },
+          select: { role: true },
+        })
+      : Promise.resolve(null),
+  ]);
   const isAuthenticated = Boolean(user);
+  const isAdmin = currentProfile?.role === "ADMIN";
 
   return (
     <section
@@ -116,6 +128,9 @@ export async function PostFeedSection({
               ? post.author.avatarUrl
               : null;
             const initial = post.author.username.slice(0, 2).toUpperCase();
+            const canDelete = Boolean(
+              user && (post.authorId === user.id || isAdmin),
+            );
 
             return (
               <li
@@ -161,6 +176,7 @@ export async function PostFeedSection({
                     >
                       {dateFormatter.format(post.createdAt)}
                     </time>
+                    {canDelete && <DeletePostButton postId={post.id} />}
                   </div>
                 </div>
 
@@ -187,6 +203,14 @@ export async function PostFeedSection({
                       title={post.title}
                     />
                   </div>
+                )}
+
+                {post.poll && (
+                  <PollCard
+                    postId={post.id}
+                    poll={post.poll}
+                    isAuthenticated={isAuthenticated}
+                  />
                 )}
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
