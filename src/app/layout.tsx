@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
+import { SimuHubLogo } from "@/components/brand/simuhub-logo";
 import { NavAuth } from "@/components/nav/nav-auth";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import "./globals.css";
@@ -43,11 +44,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <div className="flex items-center gap-5">
               <Link
                 href="/"
-                className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="flex items-center gap-2 text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent font-mono text-xs font-black text-on-accent">
-                  S
-                </span>
+                <SimuHubLogo size={28} className="shrink-0 text-fg" />
                 <span className="text-lg font-bold tracking-tight text-fg">
                   Simu<span className="text-accent">Hub</span>
                 </span>

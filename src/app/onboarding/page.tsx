@@ -1,11 +1,15 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { signOutAction } from "@/actions/auth";
 import { OnboardingForm } from "@/components/onboarding/onboarding-form";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
+import { cleanHandle, getTwitchIdentity } from "@/lib/twitch-identity";
 
 async function OnboardingGate() {
+  await connection();
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -23,6 +27,12 @@ async function OnboardingGate() {
   if (existingProfile) {
     redirect("/");
   }
+
+  const twitchIdentity = getTwitchIdentity(user);
+  const defaultUsername = twitchIdentity?.twitchUsername
+    ? cleanHandle(twitchIdentity.twitchUsername) ?? ""
+    : "";
+  const defaultTwitchUsername = twitchIdentity?.twitchUsername ?? "";
 
   return (
     <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-glow backdrop-blur-md sm:p-8">
@@ -49,7 +59,16 @@ async function OnboardingGate() {
         </form>
       </div>
 
-      <OnboardingForm userEmail={user.email ?? "Piloto autenticado"} />
+      <OnboardingForm
+        userEmail={
+          user.email ||
+          (defaultTwitchUsername
+            ? `@${defaultTwitchUsername}`
+            : "Piloto autenticado")
+        }
+        defaultUsername={defaultUsername}
+        defaultTwitchUsername={defaultTwitchUsername}
+      />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
 import { ensureTwitchEventSub, getTwitchUserByLogin } from "@/lib/twitch";
+import { getTwitchIdentity } from "@/lib/twitch-identity";
 import { onboardingProfileSchema } from "@/validators/profile";
 
 export type OnboardingActionState = {
@@ -104,14 +105,23 @@ export async function completeOnboarding(
     };
   }
 
-  // Resolver twitchUserId vía Helix (fail-soft: no bloquea el guardado del perfil).
+  const identity = getTwitchIdentity(user);
+
+  // Resolver twitchUserId vía identidad OAuth o Helix (fail-soft: no bloquea el guardado del perfil).
   let twitchUserId: string | null = null;
   if (parsed.data.twitchUsername) {
-    try {
-      const twitchUser = await getTwitchUserByLogin(parsed.data.twitchUsername);
-      twitchUserId = twitchUser?.id ?? null;
-    } catch (error) {
-      console.error("No se pudo resolver twitchUserId:", error);
+    if (
+      identity?.twitchUserId &&
+      identity.twitchUsername === parsed.data.twitchUsername.toLowerCase()
+    ) {
+      twitchUserId = identity.twitchUserId;
+    } else {
+      try {
+        const twitchUser = await getTwitchUserByLogin(parsed.data.twitchUsername);
+        twitchUserId = twitchUser?.id ?? null;
+      } catch (error) {
+        console.error("No se pudo resolver twitchUserId:", error);
+      }
     }
   }
 
@@ -124,6 +134,7 @@ export async function completeOnboarding(
           twitchUsername: parsed.data.twitchUsername,
           twitchUserId,
           iracingName: parsed.data.iracingName,
+          avatarUrl: identity?.avatarUrl ?? undefined,
         },
       });
 

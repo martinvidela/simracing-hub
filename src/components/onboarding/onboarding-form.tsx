@@ -10,9 +10,15 @@ const initialState: OnboardingActionState = {};
 
 type OnboardingFormProps = {
   userEmail: string;
+  defaultUsername?: string;
+  defaultTwitchUsername?: string;
 };
 
-export function OnboardingForm({ userEmail }: OnboardingFormProps) {
+export function OnboardingForm({
+  userEmail,
+  defaultUsername = "",
+  defaultTwitchUsername = "",
+}: OnboardingFormProps) {
   const [state, formAction, isPending] = useActionState(
     completeOnboarding,
     initialState,
@@ -41,6 +47,7 @@ export function OnboardingForm({ userEmail }: OnboardingFormProps) {
           required
           minLength={3}
           maxLength={24}
+          defaultValue={defaultUsername}
           placeholder="marto36"
           className="w-full rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
         />
@@ -66,6 +73,7 @@ export function OnboardingForm({ userEmail }: OnboardingFormProps) {
           name="twitchUsername"
           type="text"
           maxLength={25}
+          defaultValue={defaultTwitchUsername}
           placeholder="marto36"
           className="w-full rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
         />
