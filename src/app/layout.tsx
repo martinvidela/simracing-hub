@@ -58,6 +58,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               >
                 Twitch
               </Link>
+
+              <Link
+                href="/comisarios"
+                className="font-mono text-xs font-semibold uppercase tracking-wider text-muted transition hover:text-fg"
+              >
+                Comisarios
+              </Link>
             </div>
 
             <div className="flex items-center gap-2">

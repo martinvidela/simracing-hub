@@ -5,8 +5,10 @@ import { DeletePostButton } from "@/components/posts/delete-post-button";
 import { MediaPreview } from "@/components/posts/media-preview";
 import { PollCard } from "@/components/posts/poll-card";
 import { VoteControls } from "@/components/posts/vote-controls";
+import { ReportPostButton } from "@/components/reports/report-post-button";
 import { prisma } from "@/lib/prisma";
 import { getFeedPosts } from "@/lib/queries/posts";
+import { getReportStatusByPostIds } from "@/lib/queries/reports";
 import { createClient } from "@/lib/supabase/server";
 import {
   isSafeHttpUrl,
@@ -51,6 +53,9 @@ export async function PostFeedSection({
         })
       : Promise.resolve(null),
   ]);
+  const reportStatusByPostId = await getReportStatusByPostIds(
+    posts.map((post) => post.id),
+  );
   const isAuthenticated = Boolean(user);
   const isAdmin = currentProfile?.role === "ADMIN";
 
@@ -131,6 +136,8 @@ export async function PostFeedSection({
             const canDelete = Boolean(
               user && (post.authorId === user.id || isAdmin),
             );
+            const isAuthor = Boolean(user && post.authorId === user.id);
+            const reportStatus = reportStatusByPostId.get(post.id) ?? null;
 
             return (
               <li
@@ -240,6 +247,16 @@ export async function PostFeedSection({
                     →
                   </Link>
                 </div>
+
+                {!isAuthor && (
+                  <div className="mt-3 border-t border-line pt-3">
+                    <ReportPostButton
+                      postId={post.id}
+                      isAuthenticated={isAuthenticated}
+                      existingStatus={reportStatus}
+                    />
+                  </div>
+                )}
               </li>
             );
           })}

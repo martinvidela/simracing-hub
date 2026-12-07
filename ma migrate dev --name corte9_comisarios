@@ -1,0 +1,9 @@
+warning: in the working copy of 'prisma/schema.prisma', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/app/layout.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/app/post/[id]/page.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/posts/post-feed-section.tsx', LF will be replaced by CRLF the next time Git touches it
+ prisma/schema.prisma                       | 44 [32m++++++++++++++++++++++++++++++[m
+ src/app/layout.tsx                         |  7 [32m+++++[m
+ src/app/post/[id]/page.tsx                 | 17 [32m+++++++++++[m[31m-[m
+ src/components/posts/post-feed-section.tsx | 17 [32m++++++++++++[m
+ 4 files changed, 84 insertions(+), 1 deletion(-)

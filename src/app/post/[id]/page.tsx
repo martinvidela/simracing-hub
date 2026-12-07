@@ -9,8 +9,10 @@ import { DeletePostButton } from "@/components/posts/delete-post-button";
 import { MediaPreview } from "@/components/posts/media-preview";
 import { PollCard } from "@/components/posts/poll-card";
 import { VoteControls } from "@/components/posts/vote-controls";
+import { ReportPostButton } from "@/components/reports/report-post-button";
 import { prisma } from "@/lib/prisma";
 import { getPostDetail } from "@/lib/queries/posts";
+import { getReportStatusByPostIds } from "@/lib/queries/reports";
 import { createClient } from "@/lib/supabase/server";
 import { isValidUuid } from "@/validators/interaction";
 import { isSafeHttpUrl, POST_CATEGORY_LABELS } from "@/validators/post";
@@ -38,7 +40,7 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const [post, profile] = await Promise.all([
+  const [post, profile, reportStatusMap] = await Promise.all([
     getPostDetail(id, user?.id),
     user
       ? prisma.profile.findUnique({
@@ -46,6 +48,7 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
           select: { id: true, role: true },
         })
       : Promise.resolve(null),
+    getReportStatusByPostIds([id]),
   ]);
 
   if (!post) {
@@ -54,6 +57,8 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
 
   const isAuthenticated = Boolean(user);
   const hasProfile = Boolean(profile);
+  const isAuthor = Boolean(user && post.authorId === user.id);
+  const reportStatus = reportStatusMap.get(post.id) ?? null;
   const canDelete = Boolean(
     user && (post.authorId === user.id || profile?.role === "ADMIN"),
   );
@@ -169,6 +174,16 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
             />
           )}
         </div>
+
+        {!isAuthor && (
+          <div className="mt-5 border-t border-line pt-4">
+            <ReportPostButton
+              postId={post.id}
+              isAuthenticated={isAuthenticated}
+              existingStatus={reportStatus}
+            />
+          </div>
+        )}
       </article>
 
       <section

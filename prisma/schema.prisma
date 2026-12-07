@@ -29,6 +29,16 @@ enum PostCategory {
   DEBATE
 }
 
+enum ReportStatus {
+  OPEN
+  KEPT
+}
+
+enum ReportVoteChoice {
+  DELETE
+  KEEP
+}
+
 model Profile {
   id             String   @id @db.Uuid
   username       String   @unique
@@ -44,6 +54,8 @@ model Profile {
   comments     Comment[]
   votes        Vote[]
   pollVotes    PollVote[]
+  postReports  PostReport[]
+  reportVotes  ReportVote[]
 
   @@index([twitchUserId])
   @@map("profiles")
@@ -80,6 +92,7 @@ model Post {
   votes       Vote[]
   pollOptions PollOption[]
   pollVotes   PollVote[]
+  report      PostReport?
 
   @@index([category, createdAt(sort: Desc)])
   @@index([score(sort: Desc)])
@@ -148,4 +161,35 @@ model PollVote {
   @@unique([postId, userId])
   @@index([optionId])
   @@map("poll_votes")
+}
+
+model PostReport {
+  id         String       @id @default(uuid()) @db.Uuid
+  postId     String       @unique @map("post_id") @db.Uuid
+  reporterId String       @map("reporter_id") @db.Uuid
+  reason     String       @db.VarChar(200)
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now()) @map("created_at")
+
+  post     Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reporter Profile      @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  votes    ReportVote[]
+
+  @@index([status, createdAt])
+  @@map("post_reports")
+}
+
+model ReportVote {
+  id        String           @id @default(uuid()) @db.Uuid
+  reportId  String           @map("report_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  choice    ReportVoteChoice
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  report PostReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  user   Profile    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([reportId, userId])
+  @@index([userId])
+  @@map("report_votes")
 }
