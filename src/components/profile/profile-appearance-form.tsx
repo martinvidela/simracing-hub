@@ -338,7 +338,7 @@ export function ProfileAppearanceForm({
             >
               Avatar{" "}
               <span className="text-[11px] font-normal text-muted">
-                (JPG, PNG, WEBP · máx. 2 MB)
+                (JPG, PNG, WEBP · máx. 5 MB)
               </span>
             </label>
             <input
@@ -357,7 +357,7 @@ export function ProfileAppearanceForm({
             >
               Banner{" "}
               <span className="text-[11px] font-normal text-muted">
-                (JPG, PNG, WEBP · máx. 2 MB)
+                (JPG, PNG, WEBP · máx. 5 MB)
               </span>
             </label>
             <input

@@ -54,7 +54,7 @@ export const postAudioFileSchema = z.object({
     })
     .int()
     .min(1, "El archivo de audio está vacío.")
-    .max(MAX_POST_AUDIO_BYTES, "El audio no puede pesar más de 2 MB."),
+    .max(MAX_POST_AUDIO_BYTES, "El audio no puede pesar más de 5 MB."),
   mime: z.enum(ALLOWED_AUDIO_MIMES, {
     error: "Formato de audio no compatible. Usá WebM, OGG, M4A, MP3 o WAV.",
   }),

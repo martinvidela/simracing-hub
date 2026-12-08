@@ -21,6 +21,7 @@ import {
 const initialState: CreatePostActionState = {};
 const MAX_POLL_OPTIONS = 4;
 const MIN_POLL_OPTIONS = 2;
+type PostCategoryValue = (typeof POST_CATEGORIES)[number];
 
 const RECORDER_MIME_CANDIDATES = [
   "audio/webm;codecs=opus",
@@ -56,6 +57,8 @@ export function CreatePostForm() {
     initialState,
   );
   const [open, setOpen] = useState(false);
+  const [selectedCategory, setSelectedCategory] =
+    useState<PostCategoryValue>("CLIP");
   const [pollOptions, setPollOptions] = useState<string[] | null>(null);
   const [handledResetToken, setHandledResetToken] = useState<string | undefined>(
     undefined,
@@ -83,6 +86,7 @@ export function CreatePostForm() {
   if (state.resetToken && state.resetToken !== handledResetToken) {
     setHandledResetToken(state.resetToken);
     setOpen(false);
+    setSelectedCategory("CLIP");
     setPollOptions(null);
     setAudioAttachment(null);
     setAudioError(null);
@@ -317,7 +321,7 @@ export function CreatePostForm() {
 
       if (blob.size > MAX_POST_AUDIO_BYTES) {
         setAudioError(
-          "La grabación pasó los 2 MB. Probá con un audio más corto.",
+          "La grabación pasó los 5 MB. Probá con un audio más corto.",
         );
         return;
       }
@@ -373,7 +377,7 @@ export function CreatePostForm() {
     }
 
     if (file.size > MAX_POST_AUDIO_BYTES) {
-      setAudioError("El archivo supera el límite de 2 MB.");
+      setAudioError("El archivo supera el límite de 5 MB.");
       event.target.value = "";
       return;
     }
@@ -522,16 +526,16 @@ export function CreatePostForm() {
   return (
     <section
       aria-label="Publicar en el feed"
-      className="rounded-2xl border border-line bg-surface"
+      className="rounded-xl border border-line bg-surface"
     >
       {!showForm && (
-        <div className="p-3">
+        <div className="p-2.5 sm:p-3">
           <button
             type="button"
             onClick={() => setOpen(true)}
             aria-expanded={false}
             aria-controls="create-post-panel"
-            className="flex min-h-[44px] w-full cursor-pointer items-center gap-3 rounded-xl border border-line bg-bg px-4 py-3 text-left text-sm text-muted transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="flex min-h-[44px] w-full cursor-pointer items-center gap-3 rounded-lg border border-line bg-bg px-3.5 py-2.5 text-left text-sm text-muted transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <svg
               viewBox="0 0 24 24"
@@ -552,7 +556,7 @@ export function CreatePostForm() {
           </button>
 
           {state.successMessage && !state.error && (
-            <p role="status" className="mt-2 px-1 font-mono text-xs text-live">
+            <p role="status" className="mt-2 px-1 text-xs text-live">
               {state.successMessage}
             </p>
           )}
@@ -562,31 +566,26 @@ export function CreatePostForm() {
       <div
         id="create-post-panel"
         hidden={!showForm}
-        className="animate-enter p-4 sm:p-5"
+        className="animate-enter max-h-[90dvh] overflow-y-auto p-4 sm:p-5"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
-          <div>
-            <p className="font-mono text-[11px] uppercase tracking-widest text-muted">
-              Paddock Feed // New Entry
-            </p>
-            <h2 className="mt-0.5 text-base font-semibold text-fg">
-              Publicar en el feed
-            </h2>
-          </div>
+        <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
+          <h2 className="text-base font-bold tracking-tight text-fg">
+            Nuevo post
+          </h2>
 
           <button
             type="button"
             onClick={handleClose}
             aria-label="Cerrar formulario de publicación"
-            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border border-line bg-surface-2 text-muted transition-[transform,opacity,background-color] duration-150 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 sm:rounded-lg"
+            className="-mr-2 inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <svg
               viewBox="0 0 24 24"
-              width="16"
-              height="16"
+              width="18"
+              height="18"
               fill="none"
               stroke="currentColor"
-              strokeWidth="2.5"
+              strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
@@ -602,80 +601,63 @@ export function CreatePostForm() {
           action={handleFormAction}
           className="mt-4 space-y-4"
         >
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label
-                htmlFor="post-title"
-                className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
-              >
-                Título <span className="text-accent">*</span>
-              </label>
-              <input
-                id="post-title"
-                name="title"
-                type="text"
-                required
-                minLength={3}
-                maxLength={140}
-                placeholder="Ej: Vuelta rápida en Spa con Porsche 992 GT3 R"
-                className="w-full rounded-xl border border-line bg-bg px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
-              />
-              {state.fieldErrors?.title?.[0] && (
-                <p className="mt-1.5 text-xs text-danger">
-                  {state.fieldErrors.title[0]}
-                </p>
-              )}
-            </div>
+          <input type="hidden" name="category" value={selectedCategory} />
 
-            <div>
-              <label
-                htmlFor="post-category"
-                className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
-              >
-                Categoría <span className="text-accent">*</span>
-              </label>
-              <select
-                id="post-category"
-                name="category"
-                defaultValue="CLIP"
-                className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
-              >
-                {POST_CATEGORIES.map((category) => (
-                  <option key={category} value={category} className="bg-bg">
+          <div>
+            <span className="mb-2 block text-xs font-medium text-muted">
+              Categoría
+            </span>
+            <div
+              role="group"
+              aria-label="Categoría del post"
+              className="flex items-center gap-2 overflow-x-auto pb-1"
+            >
+              {POST_CATEGORIES.map((category) => {
+                const isSelected = selectedCategory === category;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedCategory(category)}
+                    className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 ${
+                      isSelected
+                        ? "bg-accent text-on-accent"
+                        : "bg-surface-2 text-muted hover:text-fg"
+                    }`}
+                  >
                     {POST_CATEGORY_LABELS[category]}
-                  </option>
-                ))}
-              </select>
-              {state.fieldErrors?.category?.[0] && (
-                <p className="mt-1.5 text-xs text-danger">
-                  {state.fieldErrors.category[0]}
-                </p>
-              )}
+                  </button>
+                );
+              })}
             </div>
+            {state.fieldErrors?.category?.[0] && (
+              <p className="mt-1.5 text-xs text-danger">
+                {state.fieldErrors.category[0]}
+              </p>
+            )}
           </div>
 
           <div>
             <label
-              htmlFor="post-media-url"
-              className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
+              htmlFor="post-title"
+              className="mb-1.5 block text-xs font-medium text-fg"
             >
-              Link de clip o captura{" "}
-              <span className="font-sans text-[11px] normal-case text-muted">
-                (opcional, http:// o https://)
-              </span>
+              Título
             </label>
             <input
-              id="post-media-url"
-              name="mediaUrl"
+              id="post-title"
+              name="title"
               type="text"
-              inputMode="url"
-              maxLength={2048}
-              placeholder="https://clips.twitch.tv/..."
-              className="w-full rounded-xl border border-line bg-bg px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+              required
+              minLength={3}
+              maxLength={140}
+              placeholder="¿Qué pasó en pista?"
+              className="min-h-[44px] w-full rounded-lg border border-line bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
             />
-            {state.fieldErrors?.mediaUrl?.[0] && (
+            {state.fieldErrors?.title?.[0] && (
               <p className="mt-1.5 text-xs text-danger">
-                {state.fieldErrors.mediaUrl[0]}
+                {state.fieldErrors.title[0]}
               </p>
             )}
           </div>
@@ -683,20 +665,17 @@ export function CreatePostForm() {
           <div>
             <label
               htmlFor="post-content"
-              className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
+              className="mb-1.5 block text-xs font-medium text-fg"
             >
-              Descripción o contexto{" "}
-              <span className="font-sans text-[11px] normal-case text-muted">
-                (opcional, máx. 2000 caracteres)
-              </span>
+              Descripción
             </label>
             <textarea
               id="post-content"
               name="content"
               rows={3}
               maxLength={2000}
-              placeholder="Contá la maniobra, detalles del setup o abrí debate..."
-              className="w-full resize-y rounded-xl border border-line bg-bg px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+              placeholder="Contá el contexto, tirá el setup o abrí debate... (opcional)"
+              className="w-full resize-y rounded-lg border border-line bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
             />
             {state.fieldErrors?.content?.[0] && (
               <p className="mt-1.5 text-xs text-danger">
@@ -705,29 +684,38 @@ export function CreatePostForm() {
             )}
           </div>
 
-          {/* Audio corto opcional (hasta 20 s, máx. 2 MB) */}
-          <div className="space-y-2.5 border-t border-line pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-fg">
-                Audio corto{" "}
-                <span className="text-muted">(opcional, hasta 20 s · máx. 2 MB)</span>
-              </span>
+          <div>
+            <label
+              htmlFor="post-media-url"
+              className="mb-1.5 block text-xs font-medium text-fg"
+            >
+              Link de clip o captura
+            </label>
+            <input
+              id="post-media-url"
+              name="mediaUrl"
+              type="text"
+              inputMode="url"
+              maxLength={2048}
+              placeholder="https://clips.twitch.tv/... (opcional)"
+              className="min-h-[44px] w-full rounded-lg border border-line bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+            />
+            {state.fieldErrors?.mediaUrl?.[0] && (
+              <p className="mt-1.5 text-xs text-danger">
+                {state.fieldErrors.mediaUrl[0]}
+              </p>
+            )}
+          </div>
 
-              {isRecording && (
-                <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold tabular-nums text-danger">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-danger" />
-                  {elapsedRecordingSec} s / {MAX_POST_AUDIO_SECONDS} s
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
+          {/* Barra compacta de adjuntos (audio + encuesta) */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               {!isRecording ? (
                 <button
                   type="button"
                   onClick={() => void handleStartRecording()}
                   disabled={isPending || isReadingAudioMeta}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-line bg-surface-2 px-3.5 py-2 text-xs font-semibold text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-line bg-bg px-3 py-2 text-xs font-medium text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
                 >
                   Grabar audio
                 </button>
@@ -735,13 +723,13 @@ export function CreatePostForm() {
                 <button
                   type="button"
                   onClick={stopActiveRecording}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-danger/60 bg-danger/15 px-3.5 py-2 text-xs font-semibold text-danger transition-[transform,opacity,background-color] duration-150 hover:bg-danger/25 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-danger/60 bg-danger/15 px-3 py-2 text-xs font-semibold text-danger transition-[transform,opacity,background-color] duration-150 hover:bg-danger/25 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
                 >
                   Frenar grabación
                 </button>
               )}
 
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border border-line bg-bg px-3.5 py-2 text-xs font-medium text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2 hover:text-fg active:scale-[0.98] focus-within:ring-2 focus-within:ring-accent sm:min-h-0">
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-line bg-bg px-3 py-2 text-xs font-medium text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2 hover:text-fg active:scale-[0.98] focus-within:ring-2 focus-within:ring-accent sm:min-h-0">
                 <span>
                   {isReadingAudioMeta ? "Leyendo audio..." : "Subir archivo"}
                 </span>
@@ -754,10 +742,34 @@ export function CreatePostForm() {
                   className="sr-only"
                 />
               </label>
+
+              <button
+                type="button"
+                aria-expanded={pollOptions !== null}
+                onClick={
+                  pollOptions === null ? handleEnablePoll : handleRemovePoll
+                }
+                className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border px-3 py-2 text-xs font-medium transition-[transform,opacity,color,background-color,border-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 ${
+                  pollOptions !== null
+                    ? "border-accent/60 bg-accent-soft text-fg"
+                    : "border-line bg-bg text-muted hover:bg-surface-2 hover:text-fg"
+                }`}
+              >
+                Encuesta
+              </button>
+
+              {isRecording && (
+                <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-xs font-semibold tabular-nums text-danger">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-danger motion-reduce:animate-none" />
+                  {elapsedRecordingSec} s / {MAX_POST_AUDIO_SECONDS} s
+                </span>
+              )}
             </div>
 
+            <p className="text-[11px] text-muted">Audio hasta 20s · 5 MB</p>
+
             {audioAttachment && (
-              <div className="space-y-1.5 pt-1">
+              <div className="space-y-1.5 border-t border-line pt-2.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="min-w-0 truncate text-muted">
                     {audioAttachment.label}
@@ -765,7 +777,7 @@ export function CreatePostForm() {
                   <button
                     type="button"
                     onClick={clearAudioAttachment}
-                    className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center rounded-md px-2 py-1 text-xs font-medium text-muted transition-[transform,opacity,color] duration-150 hover:text-danger active:scale-[0.98] sm:min-h-0"
+                    className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center rounded-lg px-2 py-1 text-xs font-medium text-muted transition-[transform,opacity,color] duration-150 hover:text-danger active:scale-[0.98] sm:min-h-0"
                   >
                     Quitar audio
                   </button>
@@ -794,26 +806,16 @@ export function CreatePostForm() {
             )}
           </div>
 
-          {pollOptions === null ? (
-            <div>
-              <button
-                type="button"
-                onClick={handleEnablePoll}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-line bg-surface-2 px-3.5 py-2 font-mono text-xs font-semibold text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-surface active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
-              >
-                + Agregar encuesta
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3 rounded-xl border border-line bg-surface-2 p-4">
+          {pollOptions !== null && (
+            <div className="space-y-2.5 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent">
-                  Encuesta opcional (2 a 4 opciones)
+                <p className="text-xs font-medium text-fg">
+                  Encuesta (2 a 4 opciones)
                 </p>
                 <button
                   type="button"
                   onClick={handleRemovePoll}
-                  className="font-mono text-xs text-muted transition hover:text-danger"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center px-1 text-xs text-muted transition-colors hover:text-danger sm:min-h-0"
                 >
                   Quitar encuesta
                 </button>
@@ -832,7 +834,7 @@ export function CreatePostForm() {
                       }
                       placeholder={`Opción ${index + 1}`}
                       aria-label={`Opción ${index + 1} de la encuesta`}
-                      className="w-full rounded-xl border border-line bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+                      className="min-h-[44px] w-full rounded-lg border border-line bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:min-h-0"
                     />
 
                     {pollOptions.length > MIN_POLL_OPTIONS && (
@@ -840,7 +842,7 @@ export function CreatePostForm() {
                         type="button"
                         onClick={() => handleRemoveOption(index)}
                         aria-label={`Quitar opción ${index + 1}`}
-                        className="inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-bg font-mono text-xs text-muted transition-[transform,opacity,border-color] duration-150 hover:border-danger/60 hover:text-danger active:scale-[0.98] sm:min-h-0 sm:min-w-0 sm:h-9 sm:w-9 sm:rounded-lg"
+                        className="inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-sm text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2 hover:text-danger active:scale-[0.98] sm:min-h-0 sm:min-w-0 sm:h-9 sm:w-9"
                       >
                         ×
                       </button>
@@ -859,7 +861,7 @@ export function CreatePostForm() {
                 <button
                   type="button"
                   onClick={handleAddOption}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border border-line bg-bg px-3.5 py-1.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-surface active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:rounded-lg sm:px-3"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg border border-line bg-bg px-3 py-1.5 text-xs font-medium text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
                 >
                   + Agregar opción
                 </button>
@@ -870,7 +872,7 @@ export function CreatePostForm() {
           {state.error && (
             <div
               role="alert"
-              className="rounded-xl border border-danger/50 bg-danger/10 px-4 py-3 text-sm text-danger"
+              className="rounded-lg border border-danger/50 bg-danger/10 px-3.5 py-2.5 text-sm text-danger"
             >
               {state.error}
             </div>
@@ -879,23 +881,30 @@ export function CreatePostForm() {
           {state.successMessage && !state.error && (
             <div
               role="status"
-              className="rounded-xl border border-accent bg-accent-soft px-4 py-3 text-sm text-fg"
+              className="rounded-lg border border-accent bg-accent-soft px-3.5 py-2.5 text-sm text-fg"
             >
               {state.successMessage}
             </div>
           )}
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg px-3.5 py-2 text-sm font-medium text-muted transition-[transform,opacity,color] duration-150 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              Cancelar
+            </button>
             <button
               type="submit"
               disabled={isPending || isRecording || isReadingAudioMeta}
-              className="min-h-[44px] w-full cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isPending
                 ? "Publicando..."
                 : isRecording
                   ? "Frená el audio para publicar"
-                  : "Publicar post"}
+                  : "Publicar"}
             </button>
           </div>
         </form>

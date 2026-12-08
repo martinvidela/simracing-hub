@@ -183,7 +183,7 @@ async function validateProfileImageFile(
 
   if (entry.size > MAX_IMAGE_BYTES) {
     return {
-      error: `La imagen de ${kind === "avatar" ? "avatar" : "banner"} supera el límite de 2 MB.`,
+      error: `La imagen de ${kind === "avatar" ? "avatar" : "banner"} supera el límite de 5 MB.`,
     };
   }
 
