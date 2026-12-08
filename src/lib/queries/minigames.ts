@@ -5,6 +5,7 @@ import type {
   LeaderboardBestTimeEntry,
   LeaderboardWinsEntry,
   MinigameLeaderboardsData,
+  PersonalBest24h,
 } from "@/types/minigame";
 
 interface ProfileSummary {
@@ -100,6 +101,41 @@ function hydrateBest24h(
         bestMs: row._min.scoreMs,
       };
     });
+}
+
+export async function getUserMinigameBest24h(
+  userId: string
+): Promise<PersonalBest24h> {
+  const since = new Date(Date.now() - TWENTY_FOUR_HOURS_MS);
+  const rows = await prisma.minigameScore.groupBy({
+    by: ["game"],
+    where: {
+      userId,
+      createdAt: {
+        gte: since,
+      },
+    },
+    _min: {
+      scoreMs: true,
+    },
+  });
+
+  let SEMAFORO: number | null = null;
+  let FRENO: number | null = null;
+
+  for (const row of rows) {
+    const score = row._min.scoreMs;
+    if (typeof score !== "number") {
+      continue;
+    }
+    if (row.game === "SEMAFORO") {
+      SEMAFORO = score;
+    } else if (row.game === "FRENO") {
+      FRENO = score;
+    }
+  }
+
+  return { SEMAFORO, FRENO };
 }
 
 export async function getMinigameLeaderboards(): Promise<MinigameLeaderboardsData> {

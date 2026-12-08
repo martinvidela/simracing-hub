@@ -12,7 +12,7 @@ import {
 } from "react";
 import { recordMinigameScore } from "@/actions/minigame";
 import { createClient } from "@/lib/supabase/client";
-import type { MinigameKind } from "@/types/minigame";
+import type { MinigameKind, PersonalBest24h } from "@/types/minigame";
 
 interface PlayRoomProps {
   initialRoomCode: string;
@@ -20,7 +20,10 @@ interface PlayRoomProps {
     username: string;
     avatarUrl: string | null;
   } | null;
+  initialPersonalBest24h: PersonalBest24h;
 }
+
+type RoundPhase = "LOBBY" | "PLAYING" | "CLOSING" | "RESULTS";
 
 type PresenceMeta = {
   presenceKey: string;
@@ -65,6 +68,12 @@ type FrenoStage =
   | "done"
   | "timeout";
 
+type SoloBestComparison =
+  | { kind: "first"; previousBestMs: null }
+  | { kind: "improved"; previousBestMs: number }
+  | { kind: "matched"; previousBestMs: number }
+  | { kind: "behind"; previousBestMs: number };
+
 type RoundSummary = {
   roundId: string;
   game: MinigameKind;
@@ -72,11 +81,16 @@ type RoundSummary = {
   results: RoundResultPayload[];
   winnerKeys: string[];
   bestValidScore: number | null;
+  marginVsSecondMs: number | null;
+  secondPlaceLabel: string | null;
   participantsCount: number;
+  isMultiplayerRound: boolean;
   playedWithOthers: boolean;
   didLocalWin: boolean;
   localStatus: RoundResultStatus | null;
   localScoreMs: number | null;
+  localRawElapsedMs: number | null;
+  soloBestComparison: SoloBestComparison | null;
 };
 
 type SaveStatus =
@@ -105,6 +119,9 @@ const FRENO_TARGET_MIN_MS = 2500;
 const FRENO_TARGET_MAX_MS = 4500;
 const FRENO_VISIBLE_WINDOW_MS = 1000;
 const FRENO_GRACE_AFTER_TARGET_MS = 6500;
+
+const MULTIPLAYER_FIRST_VALID_CLOSE_MS = 5000;
+const CLOSING_PHASE_DURATION_MS = 700;
 
 const subscribeNoop = () => () => {};
 
@@ -149,6 +166,12 @@ function isEditableElement(target: EventTarget | null): boolean {
     return true;
   }
   return target.isContentEditable;
+}
+
+function preventSpaceOnButton(event: React.KeyboardEvent<HTMLButtonElement>) {
+  if (event.code === "Space" || event.key === " ") {
+    event.preventDefault();
+  }
 }
 
 function isValidScoreForGame(game: MinigameKind, scoreMs: number): boolean {
@@ -251,7 +274,44 @@ function createRoundId(): string {
   return `r-${Date.now()}-${generateRoomCode(6)}`;
 }
 
-export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
+function formatPlayerLabel(player: {
+  displayName: string;
+  isGuest: boolean;
+}): string {
+  return player.isGuest ? player.displayName : `@${player.displayName}`;
+}
+
+function compareRoundResultsForTable(
+  a: RoundResultPayload,
+  b: RoundResultPayload
+): number {
+  const rankOf = (entry: RoundResultPayload): number => {
+    if (entry.status === "finished" && entry.scoreMs !== null) {
+      return 0;
+    }
+    if (entry.status === "timeout") {
+      return 1;
+    }
+    return 2;
+  };
+
+  const rankDiff = rankOf(a) - rankOf(b);
+  if (rankDiff !== 0) {
+    return rankDiff;
+  }
+
+  if (rankOf(a) === 0 && a.scoreMs !== null && b.scoreMs !== null) {
+    return a.scoreMs - b.scoreMs;
+  }
+
+  return a.displayName.localeCompare(b.displayName);
+}
+
+export function PlayRoom({
+  initialRoomCode,
+  currentUser,
+  initialPersonalBest24h,
+}: PlayRoomProps) {
   const router = useRouter();
   const roomCode = initialRoomCode;
   const loggedUsername = currentUser?.username ?? null;
@@ -294,6 +354,7 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
   >("connecting");
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
 
+  const [roundPhase, setRoundPhase] = useState<RoundPhase>("LOBBY");
   const [activeRound, setActiveRound] = useState<ActiveRound | null>(null);
   const [semaforoLightsLit, setSemaforoLightsLit] = useState(0);
   const [semaforoStage, setSemaforoStage] =
@@ -307,20 +368,53 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
 
   const channelRef = useRef<RealtimeChannelInstance | null>(null);
   const roundTimeoutsRef = useRef<Set<number>>(new Set());
+  const closingTimeoutRef = useRef<number | null>(null);
   const copyTimeoutRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
 
+  const roundPhaseRef = useRef<RoundPhase>("LOBBY");
   const activeRoundRef = useRef<ActiveRound | null>(null);
   const playersRef = useRef<RoomPlayer[]>([]);
   const resultsByKeyRef = useRef<Map<string, RoundResultPayload>>(new Map());
-  const finalizedRoundsRef = useRef<Set<string>>(new Set());
-  const savedRoundsRef = useRef<Set<string>>(new Set());
+
+  const startedRoundIdsRef = useRef<Set<string>>(new Set());
+  const closingRoundIdsRef = useRef<Set<string>>(new Set());
+  const savedRoundIdRef = useRef<string | null>(null);
+  const savedRoundIdsRef = useRef<Set<string>>(new Set());
+  const firstValidTimerScheduledRef = useRef(false);
+
   const localAttemptDoneRef = useRef(false);
   const lightsOutPerfRef = useRef<number | null>(null);
   const frenoStartPerfRef = useRef<number | null>(null);
-  const autoStartSignatureRef = useRef<string | null>(null);
+  const autoStartLockedRef = useRef(false);
   const semaforoStageRef = useRef<SemaforoStage>("sequence");
   const frenoStageRef = useRef<FrenoStage>("prep");
+
+  const localBest24hRef = useRef<PersonalBest24h>({
+    SEMAFORO: initialPersonalBest24h.SEMAFORO,
+    FRENO: initialPersonalBest24h.FRENO,
+  });
+  const roundBaselineBest24hRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const next = initialPersonalBest24h;
+    const prevSemaforo = localBest24hRef.current.SEMAFORO;
+    if (
+      next.SEMAFORO !== null &&
+      (prevSemaforo === null || next.SEMAFORO < prevSemaforo)
+    ) {
+      localBest24hRef.current.SEMAFORO = next.SEMAFORO;
+    }
+    const prevFreno = localBest24hRef.current.FRENO;
+    if (next.FRENO !== null && (prevFreno === null || next.FRENO < prevFreno)) {
+      localBest24hRef.current.FRENO = next.FRENO;
+    }
+  }, [initialPersonalBest24h]);
+
+  const setPhaseSync = useCallback((nextPhase: RoundPhase) => {
+    roundPhaseRef.current = nextPhase;
+    setRoundPhase(nextPhase);
+  }, []);
 
   const clearRoundTimers = useCallback(() => {
     for (const timeoutId of roundTimeoutsRef.current) {
@@ -333,6 +427,14 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
       rafRef.current = null;
     }
   }, []);
+
+  const clearAllTimers = useCallback(() => {
+    clearRoundTimers();
+    if (closingTimeoutRef.current !== null) {
+      window.clearTimeout(closingTimeoutRef.current);
+      closingTimeoutRef.current = null;
+    }
+  }, [clearRoundTimers]);
 
   const scheduleRoundTimeout = useCallback(
     (callback: () => void, delayMs: number) => {
@@ -348,13 +450,13 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
 
   useEffect(() => {
     return () => {
-      clearRoundTimers();
+      clearAllTimers();
       if (copyTimeoutRef.current !== null) {
         window.clearTimeout(copyTimeoutRef.current);
         copyTimeoutRef.current = null;
       }
     };
-  }, [clearRoundTimers]);
+  }, [clearAllTimers]);
 
   const trackReadyState = useCallback(
     async (ready: boolean) => {
@@ -387,15 +489,20 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
         setSaveStatus({
           state: "skipped",
           message:
-            "Jugando como invitado. Iniciá sesión para sumar marcas y victorias al ranking.",
+            "Jugando como invitado. Iniciá sesión para guardar marcas en el ranking.",
         });
         return;
       }
 
-      if (savedRoundsRef.current.has(roundId)) {
+      if (
+        savedRoundIdRef.current === roundId ||
+        savedRoundIdsRef.current.has(roundId)
+      ) {
         return;
       }
-      savedRoundsRef.current.add(roundId);
+
+      savedRoundIdRef.current = roundId;
+      savedRoundIdsRef.current.add(roundId);
       setSaveStatus({ state: "saving" });
 
       const result = await recordMinigameScore({
@@ -422,38 +529,35 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
     [isAuthenticated, router]
   );
 
-  const finalizeRound = useCallback(
+  const finishClosingToResults = useCallback(
     (roundId: string) => {
       const currentRound = activeRoundRef.current;
       if (!currentRound || currentRound.roundId !== roundId) {
         return;
       }
-      if (finalizedRoundsRef.current.has(roundId)) {
+      if (roundPhaseRef.current !== "CLOSING") {
         return;
       }
-      finalizedRoundsRef.current.add(roundId);
-      clearRoundTimers();
 
-      const results = Array.from(resultsByKeyRef.current.values());
-      const activeParticipants = results.filter(
+      closingTimeoutRef.current = null;
+
+      const sortedResults = Array.from(resultsByKeyRef.current.values()).sort(
+        compareRoundResultsForTable
+      );
+
+      const activeParticipants = sortedResults.filter(
         (entry) =>
           entry.status === "finished" || entry.status === "false_start"
       );
 
-      const validEntries = activeParticipants.filter(
+      const validEntries = sortedResults.filter(
         (entry): entry is RoundResultPayload & { scoreMs: number } =>
           entry.status === "finished" &&
           entry.scoreMs !== null &&
           isValidScoreForGame(currentRound.game, entry.scoreMs)
       );
 
-      let bestValidScore: number | null = null;
-      for (const entry of validEntries) {
-        if (bestValidScore === null || entry.scoreMs < bestValidScore) {
-          bestValidScore = entry.scoreMs;
-        }
-      }
-
+      const bestValidScore = validEntries[0]?.scoreMs ?? null;
       const winnerKeys =
         bestValidScore !== null
           ? validEntries
@@ -461,15 +565,77 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
               .map((entry) => entry.presenceKey)
           : [];
 
+      let marginVsSecondMs: number | null = null;
+      let secondPlaceLabel: string | null = null;
+
+      if (bestValidScore !== null) {
+        if (winnerKeys.length >= 2) {
+          const nextDistinct = validEntries.find(
+            (entry) => entry.scoreMs > bestValidScore
+          );
+          if (nextDistinct) {
+            marginVsSecondMs = nextDistinct.scoreMs - bestValidScore;
+            secondPlaceLabel = formatPlayerLabel(nextDistinct);
+          } else {
+            marginVsSecondMs = 0;
+          }
+        } else if (validEntries.length >= 2) {
+          const second = validEntries[1];
+          if (second) {
+            marginVsSecondMs = second.scoreMs - bestValidScore;
+            secondPlaceLabel = formatPlayerLabel(second);
+          }
+        }
+      }
+
       const localResult = presenceKey
         ? (resultsByKeyRef.current.get(presenceKey) ?? null)
         : null;
 
+      const isMultiplayerRound =
+        currentRound.participantKeys.length >= 2 || sortedResults.length >= 2;
       const playedWithOthers = activeParticipants.length >= 2;
       const didLocalWin =
         playedWithOthers &&
         presenceKey !== null &&
         winnerKeys.includes(presenceKey);
+
+      const localScoreMs = localResult?.scoreMs ?? null;
+      const localScoreIsValid =
+        localResult?.status === "finished" &&
+        localScoreMs !== null &&
+        isValidScoreForGame(currentRound.game, localScoreMs);
+
+      let soloBestComparison: SoloBestComparison | null = null;
+      if (isAuthenticated && localScoreIsValid && localScoreMs !== null) {
+        const baselineBest = roundBaselineBest24hRef.current;
+
+        if (!isMultiplayerRound) {
+          if (baselineBest === null) {
+            soloBestComparison = { kind: "first", previousBestMs: null };
+          } else if (localScoreMs < baselineBest) {
+            soloBestComparison = {
+              kind: "improved",
+              previousBestMs: baselineBest,
+            };
+          } else if (localScoreMs === baselineBest) {
+            soloBestComparison = {
+              kind: "matched",
+              previousBestMs: baselineBest,
+            };
+          } else {
+            soloBestComparison = {
+              kind: "behind",
+              previousBestMs: baselineBest,
+            };
+          }
+        }
+
+        const currentTrackedBest = localBest24hRef.current[currentRound.game];
+        if (currentTrackedBest === null || localScoreMs < currentTrackedBest) {
+          localBest24hRef.current[currentRound.game] = localScoreMs;
+        }
+      }
 
       setActiveRound(null);
       activeRoundRef.current = null;
@@ -481,23 +647,28 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
         roundId,
         game: currentRound.game,
         targetMs: currentRound.targetMs,
-        results,
+        results: sortedResults,
         winnerKeys,
         bestValidScore,
+        marginVsSecondMs,
+        secondPlaceLabel,
         participantsCount: activeParticipants.length,
+        isMultiplayerRound,
         playedWithOthers,
         didLocalWin,
         localStatus: localResult?.status ?? null,
-        localScoreMs: localResult?.scoreMs ?? null,
+        localScoreMs,
+        localRawElapsedMs: localResult?.rawElapsedMs ?? null,
+        soloBestComparison,
       });
 
+      setPhaseSync("RESULTS");
       void trackReadyState(false);
 
       if (currentRound.joinedMidRound) {
         setSaveStatus({
           state: "skipped",
-          message:
-            "Te sumaste con la ronda empezada. Ya podés prepararte para la próxima.",
+          message: "Te sumaste con la ronda empezada. Esperá la siguiente.",
         });
         return;
       }
@@ -505,7 +676,7 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
       if (!localResult || localResult.status === "false_start") {
         setSaveStatus({
           state: "skipped",
-          message: "Salida en falso — esta marca no se guarda en el ranking.",
+          message: "Salida en falso — esta marca no suma al ranking.",
         });
         return;
       }
@@ -513,7 +684,7 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
       if (localResult.status === "timeout" || localResult.scoreMs === null) {
         setSaveStatus({
           state: "skipped",
-          message: "Se cerró el tiempo de la ronda sin marca registrada.",
+          message: "Se terminó el tiempo sin marca registrada.",
         });
         return;
       }
@@ -536,15 +707,60 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
         didLocalWin
       );
     },
-    [clearRoundTimers, persistScore, presenceKey, trackReadyState]
+    [
+      isAuthenticated,
+      persistScore,
+      presenceKey,
+      setPhaseSync,
+      trackReadyState,
+    ]
   );
 
-  const checkReadyToFinalize = useCallback(
+  const beginClosingRound = useCallback(
     (roundId: string) => {
       const currentRound = activeRoundRef.current;
       if (!currentRound || currentRound.roundId !== roundId) {
         return;
       }
+      if (
+        roundPhaseRef.current !== "PLAYING" ||
+        closingRoundIdsRef.current.has(roundId)
+      ) {
+        return;
+      }
+
+      closingRoundIdsRef.current.add(roundId);
+      clearRoundTimers();
+      setPhaseSync("CLOSING");
+
+      closingTimeoutRef.current = window.setTimeout(() => {
+        finishClosingToResults(roundId);
+      }, CLOSING_PHASE_DURATION_MS);
+    },
+    [clearRoundTimers, finishClosingToResults, setPhaseSync]
+  );
+
+  const evaluateRoundCloseTriggers = useCallback(
+    (roundId: string) => {
+      const currentRound = activeRoundRef.current;
+      if (!currentRound || currentRound.roundId !== roundId) {
+        return;
+      }
+      if (roundPhaseRef.current !== "PLAYING") {
+        return;
+      }
+
+      const isSoloRound =
+        currentRound.participantKeys.length <= 1 &&
+        resultsByKeyRef.current.size <= 1;
+
+      if (isSoloRound) {
+        if (presenceKey && resultsByKeyRef.current.has(presenceKey)) {
+          beginClosingRound(roundId);
+        }
+        return;
+      }
+
       const connectedKeys = new Set(
         playersRef.current.map((player) => player.presenceKey)
       );
@@ -553,10 +769,29 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
       );
 
       if (!pendingPlayerExists) {
-        finalizeRound(roundId);
+        beginClosingRound(roundId);
+        return;
+      }
+
+      if (!firstValidTimerScheduledRef.current) {
+        const hasAnyValidResult = Array.from(
+          resultsByKeyRef.current.values()
+        ).some(
+          (entry) =>
+            entry.status === "finished" &&
+            entry.scoreMs !== null &&
+            isValidScoreForGame(currentRound.game, entry.scoreMs)
+        );
+
+        if (hasAnyValidResult) {
+          firstValidTimerScheduledRef.current = true;
+          scheduleRoundTimeout(() => {
+            beginClosingRound(roundId);
+          }, MULTIPLAYER_FIRST_VALID_CLOSE_MS);
+        }
       }
     },
-    [finalizeRound]
+    [beginClosingRound, presenceKey, scheduleRoundTimeout]
   );
 
   const broadcastLocalResult = useCallback(
@@ -573,9 +808,9 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
         });
       }
 
-      checkReadyToFinalize(payload.roundId);
+      evaluateRoundCloseTriggers(payload.roundId);
     },
-    [checkReadyToFinalize]
+    [evaluateRoundCloseTriggers]
   );
 
   const startLocalRound = useCallback(
@@ -583,15 +818,26 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
       if (!presenceKey) {
         return;
       }
+      if (startedRoundIdsRef.current.has(payload.roundId)) {
+        return;
+      }
+      if (roundPhaseRef.current === "CLOSING") {
+        return;
+      }
 
-      clearRoundTimers();
+      startedRoundIdsRef.current.add(payload.roundId);
+      clearAllTimers();
+
       resultsByKeyRef.current = new Map();
+      firstValidTimerScheduledRef.current = false;
       setRoundResults([]);
       setRoundSummary(null);
       setSaveStatus({ state: "idle" });
       lightsOutPerfRef.current = null;
       frenoStartPerfRef.current = null;
-      autoStartSignatureRef.current = null;
+      autoStartLockedRef.current = false;
+
+      roundBaselineBest24hRef.current = localBest24hRef.current[payload.game];
 
       const joinedMidRound = !payload.participantKeys.includes(presenceKey);
       localAttemptDoneRef.current = joinedMidRound;
@@ -602,6 +848,8 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
       };
       activeRoundRef.current = nextRound;
       setActiveRound(nextRound);
+      setPhaseSync("PLAYING");
+      void trackReadyState(false);
 
       if (typeof document !== "undefined") {
         const active = document.activeElement;
@@ -617,7 +865,10 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
 
         for (let light = 2; light <= SEMAFORO_LIGHTS_COUNT; light += 1) {
           scheduleRoundTimeout(() => {
-            if (activeRoundRef.current?.roundId !== payload.roundId) {
+            if (
+              activeRoundRef.current?.roundId !== payload.roundId ||
+              roundPhaseRef.current !== "PLAYING"
+            ) {
               return;
             }
             setSemaforoLightsLit(light);
@@ -629,7 +880,10 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
           payload.lightsDelayMs;
 
         scheduleRoundTimeout(() => {
-          if (activeRoundRef.current?.roundId !== payload.roundId) {
+          if (
+            activeRoundRef.current?.roundId !== payload.roundId ||
+            roundPhaseRef.current !== "PLAYING"
+          ) {
             return;
           }
           lightsOutPerfRef.current = performance.now();
@@ -641,7 +895,10 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
         }, totalBuildMs);
 
         scheduleRoundTimeout(() => {
-          if (activeRoundRef.current?.roundId !== payload.roundId) {
+          if (
+            activeRoundRef.current?.roundId !== payload.roundId ||
+            roundPhaseRef.current !== "PLAYING"
+          ) {
             return;
           }
           if (!localAttemptDoneRef.current && displayName) {
@@ -659,7 +916,7 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
               rawElapsedMs: null,
             });
           }
-          finalizeRound(payload.roundId);
+          beginClosingRound(payload.roundId);
         }, totalBuildMs + SEMAFORO_MAX_WAIT_AFTER_GO_MS);
 
         return;
@@ -670,7 +927,10 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
       frenoStageRef.current = "prep";
 
       scheduleRoundTimeout(() => {
-        if (activeRoundRef.current?.roundId !== payload.roundId) {
+        if (
+          activeRoundRef.current?.roundId !== payload.roundId ||
+          roundPhaseRef.current !== "PLAYING"
+        ) {
           return;
         }
         const startedAt = performance.now();
@@ -683,6 +943,7 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
         const tick = () => {
           if (
             activeRoundRef.current?.roundId !== payload.roundId ||
+            roundPhaseRef.current !== "PLAYING" ||
             localAttemptDoneRef.current
           ) {
             return;
@@ -703,7 +964,10 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
       }, FRENO_PREP_MS);
 
       scheduleRoundTimeout(() => {
-        if (activeRoundRef.current?.roundId !== payload.roundId) {
+        if (
+          activeRoundRef.current?.roundId !== payload.roundId ||
+          roundPhaseRef.current !== "PLAYING"
+        ) {
           return;
         }
         if (!localAttemptDoneRef.current && displayName) {
@@ -721,23 +985,26 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
             rawElapsedMs: null,
           });
         }
-        finalizeRound(payload.roundId);
+        beginClosingRound(payload.roundId);
       }, FRENO_PREP_MS + payload.targetMs + FRENO_GRACE_AFTER_TARGET_MS);
     },
     [
+      beginClosingRound,
       broadcastLocalResult,
-      clearRoundTimers,
+      clearAllTimers,
       displayName,
-      finalizeRound,
       isGuest,
       presenceKey,
       scheduleRoundTimeout,
+      setPhaseSync,
+      trackReadyState,
     ]
   );
 
   const handlePlayerAction = useCallback(() => {
     const currentRound = activeRoundRef.current;
     if (
+      roundPhaseRef.current !== "PLAYING" ||
       !currentRound ||
       !presenceKey ||
       !displayName ||
@@ -838,7 +1105,7 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
       ) {
         return;
       }
-      if (!activeRoundRef.current || localAttemptDoneRef.current) {
+      if (roundPhaseRef.current !== "PLAYING" || localAttemptDoneRef.current) {
         return;
       }
       event.preventDefault();
@@ -855,12 +1122,12 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
   }, [handlePlayerAction]);
 
   const startLocalRoundRef = useRef(startLocalRound);
-  const checkReadyToFinalizeRef = useRef(checkReadyToFinalize);
+  const evaluateRoundCloseTriggersRef = useRef(evaluateRoundCloseTriggers);
 
   useEffect(() => {
     startLocalRoundRef.current = startLocalRound;
-    checkReadyToFinalizeRef.current = checkReadyToFinalize;
-  }, [checkReadyToFinalize, startLocalRound]);
+    evaluateRoundCloseTriggersRef.current = evaluateRoundCloseTriggers;
+  }, [evaluateRoundCloseTriggers, startLocalRound]);
 
   useEffect(() => {
     if (!presenceKey || !displayName) {
@@ -870,14 +1137,17 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
     let disposed = false;
     const supabase = createClient();
 
-    clearRoundTimers();
+    clearAllTimers();
+    roundPhaseRef.current = "LOBBY";
     activeRoundRef.current = null;
     resultsByKeyRef.current = new Map();
-    finalizedRoundsRef.current = new Set();
+    startedRoundIdsRef.current = new Set();
+    closingRoundIdsRef.current = new Set();
+    firstValidTimerScheduledRef.current = false;
     localAttemptDoneRef.current = false;
     lightsOutPerfRef.current = null;
     frenoStartPerfRef.current = null;
-    autoStartSignatureRef.current = null;
+    autoStartLockedRef.current = false;
 
     const channel = supabase.channel(`play:${roomCode}`, {
       config: {
@@ -897,8 +1167,8 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
       setPlayers(parsed);
 
       const running = activeRoundRef.current;
-      if (running) {
-        checkReadyToFinalizeRef.current(running.roundId);
+      if (running && roundPhaseRef.current === "PLAYING") {
+        evaluateRoundCloseTriggersRef.current(running.roundId);
       }
     };
 
@@ -931,12 +1201,16 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
             return;
           }
           const running = activeRoundRef.current;
-          if (!running || running.roundId !== payload.roundId) {
+          if (
+            !running ||
+            running.roundId !== payload.roundId ||
+            roundPhaseRef.current !== "PLAYING"
+          ) {
             return;
           }
           resultsByKeyRef.current.set(payload.presenceKey, payload);
           setRoundResults(Array.from(resultsByKeyRef.current.values()));
-          checkReadyToFinalizeRef.current(payload.roundId);
+          evaluateRoundCloseTriggersRef.current(payload.roundId);
         }
       )
       .subscribe(async (status) => {
@@ -959,22 +1233,33 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
 
     return () => {
       disposed = true;
-      clearRoundTimers();
+      clearAllTimers();
       channelRef.current = null;
       playersRef.current = [];
       void supabase.removeChannel(channel);
     };
-  }, [clearRoundTimers, displayName, isGuest, presenceKey, roomCode]);
+  }, [clearAllTimers, displayName, isGuest, presenceKey, roomCode]);
 
   const emitRoundStart = useCallback(
-    async (forcedGame?: MinigameKind) => {
+    async (options?: {
+      forcedGame?: MinigameKind;
+      allowFromResults?: boolean;
+    }) => {
       const channel = channelRef.current;
       if (!channel || !presenceKey || connectionState !== "connected") {
         return;
       }
 
+      const currentPhase = roundPhaseRef.current;
+      if (currentPhase === "PLAYING" || currentPhase === "CLOSING") {
+        return;
+      }
+      if (currentPhase === "RESULTS" && !options?.allowFromResults) {
+        return;
+      }
+
       const chosenGame: MinigameKind =
-        forcedGame ?? (Math.random() < 0.5 ? "SEMAFORO" : "FRENO");
+        options?.forcedGame ?? (Math.random() < 0.5 ? "SEMAFORO" : "FRENO");
 
       const currentPlayers = playersRef.current;
       const participantKeys =
@@ -982,8 +1267,9 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
           ? currentPlayers.map((player) => player.presenceKey)
           : [presenceKey];
 
+      const roundId = createRoundId();
       const payload: RoundStartPayload = {
-        roundId: createRoundId(),
+        roundId,
         game: chosenGame,
         lightsDelayMs: randomIntInclusive(
           SEMAFORO_HOLD_MIN_MS,
@@ -994,29 +1280,31 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
         participantKeys,
       };
 
+      void trackReadyState(false);
+
       await channel.send({
         type: "broadcast",
         event: "round:start",
         payload,
       });
     },
-    [connectionState, presenceKey]
+    [connectionState, presenceKey, trackReadyState]
   );
 
   useEffect(() => {
     if (
+      roundPhase !== "LOBBY" ||
       connectionState !== "connected" ||
       !presenceKey ||
-      activeRound !== null ||
       players.length < 2
     ) {
-      autoStartSignatureRef.current = null;
+      autoStartLockedRef.current = false;
       return;
     }
 
     const allReady = players.every((player) => player.ready);
     if (!allReady) {
-      autoStartSignatureRef.current = null;
+      autoStartLockedRef.current = false;
       return;
     }
 
@@ -1025,14 +1313,13 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
       return;
     }
 
-    const signature = players.map((player) => player.presenceKey).join("|");
-    if (autoStartSignatureRef.current === signature) {
+    if (autoStartLockedRef.current) {
       return;
     }
-    autoStartSignatureRef.current = signature;
+    autoStartLockedRef.current = true;
 
     void emitRoundStart();
-  }, [activeRound, connectionState, emitRoundStart, players, presenceKey]);
+  }, [connectionState, emitRoundStart, players, presenceKey, roundPhase]);
 
   const myPlayer = presenceKey
     ? (players.find((player) => player.presenceKey === presenceKey) ?? null)
@@ -1044,8 +1331,34 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
     ? (roundResults.find((entry) => entry.presenceKey === presenceKey) ?? null)
     : null;
 
-  const handleToggleReady = () => {
+  const handleToggleReady = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.blur();
+    if (roundPhaseRef.current !== "LOBBY") {
+      return;
+    }
     void trackReadyState(!myReady);
+  };
+
+  const handleReturnToLobby = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.blur();
+    setRoundSummary(null);
+    setSaveStatus({ state: "idle" });
+    setPhaseSync("LOBBY");
+    void trackReadyState(false);
+  };
+
+  const handlePlayAnotherRound = (
+    event: React.MouseEvent<HTMLButtonElement>
+  ) => {
+    event.currentTarget.blur();
+    if (isMultiplayer) {
+      setRoundSummary(null);
+      setSaveStatus({ state: "idle" });
+      setPhaseSync("LOBBY");
+      void trackReadyState(true);
+      return;
+    }
+    void emitRoundStart({ allowFromResults: true });
   };
 
   const handleCopyRoomLink = async () => {
@@ -1083,55 +1396,55 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
     router.replace(`/play?sala=${cleaned}`, { scroll: false });
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Cabecera de sala */}
-      <section className="rounded-2xl border border-line bg-surface p-5 shadow-glow sm:p-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-muted">
-                Sala
-              </span>
-              <span className="rounded-lg border border-accent/50 bg-accent-soft px-3 py-1 font-mono text-sm font-bold tracking-widest text-fg">
-                {roomCode}
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] text-muted">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    connectionState === "connected"
-                      ? "bg-live"
-                      : connectionState === "error"
-                        ? "bg-danger"
-                        : "bg-accent"
-                  }`}
-                />
-                {connectionState === "connected"
-                  ? "En línea"
-                  : connectionState === "error"
-                    ? "Sin conexión"
-                    : "Conectando..."}
-              </span>
-            </div>
+  const summaryWinners =
+    roundSummary && roundSummary.bestValidScore !== null
+      ? roundSummary.results.filter((entry) =>
+          roundSummary.winnerKeys.includes(entry.presenceKey)
+        )
+      : [];
 
-            <p className="text-xs text-muted">
-              Pasale el link a tus amigos para correr mano a mano en la misma
-              sala.
-            </p>
+  return (
+    <div className="space-y-4">
+      {/* Franja compacta de sala */}
+      <section className="rounded-2xl border border-line bg-surface px-4 py-3 shadow-glow">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-mono text-xs font-semibold uppercase tracking-wider text-muted">
+              Sala
+            </span>
+            <span className="rounded-lg border border-accent/50 bg-accent-soft px-2.5 py-0.5 font-mono text-sm font-bold tracking-widest text-fg">
+              {roomCode}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] text-muted">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  connectionState === "connected"
+                    ? "bg-live"
+                    : connectionState === "error"
+                      ? "bg-danger"
+                      : "bg-accent"
+                }`}
+              />
+              {connectionState === "connected"
+                ? "En línea"
+                : connectionState === "error"
+                  ? "Sin conexión"
+                  : "Conectando..."}
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleCopyRoomLink}
-              className="cursor-pointer rounded-xl border border-line bg-surface-2 px-3.5 py-2 font-mono text-xs font-semibold text-fg transition hover:border-accent"
+              className="cursor-pointer rounded-xl border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs font-semibold text-fg transition hover:border-accent"
             >
               {copiedLink ? "¡Link copiado!" : "Copiar link"}
             </button>
             <button
               type="button"
               onClick={handleNewRoom}
-              className="cursor-pointer rounded-xl border border-line bg-surface-2 px-3.5 py-2 font-mono text-xs font-semibold text-fg transition hover:border-accent"
+              className="cursor-pointer rounded-xl border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs font-semibold text-fg transition hover:border-accent"
             >
               Nueva sala
             </button>
@@ -1147,9 +1460,9 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
                   setJoinInput(event.target.value.toUpperCase())
                 }
                 maxLength={6}
-                placeholder="Ir a sala"
+                placeholder="Sala"
                 aria-label="Código de sala"
-                className="w-24 rounded-xl border border-line bg-bg px-2.5 py-1.5 font-mono text-xs uppercase text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+                className="w-20 rounded-xl border border-line bg-bg px-2.5 py-1.5 font-mono text-xs uppercase text-fg placeholder:text-muted focus:border-accent focus:outline-none"
               />
               <button
                 type="submit"
@@ -1162,17 +1475,17 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
         </div>
 
         {joinError && (
-          <p className="mt-3 font-mono text-xs text-danger">{joinError}</p>
+          <p className="mt-2 font-mono text-xs text-danger">{joinError}</p>
         )}
 
         {!isAuthenticated && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-xs">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-xs">
             <span className="text-muted">
-              Estás jugando como{" "}
+              Jugás como{" "}
               <span className="font-mono font-semibold text-fg">
                 {displayName ?? "invitado"}
-              </span>
-              . Podés divertirte igual, aunque tus marcas no entran al ranking.
+              </span>{" "}
+              (sin guardar en el ranking).
             </span>
             <Link
               href="/login"
@@ -1184,121 +1497,496 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
         )}
       </section>
 
-      {/* Zona principal: Pista + Jugadores */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Arena */}
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-glow sm:p-6 lg:col-span-2">
-          {!activeRound ? (
-            <div className="flex min-h-[320px] flex-col justify-between gap-6">
-              <div>
-                <h2 className="text-xl font-bold tracking-tight text-fg">
-                  {roundSummary
-                    ? roundSummary.game === "SEMAFORO"
-                      ? "Resultado — Largada de Semáforo"
-                      : "Resultado — Clavá el Freno"
-                    : "¿Listos para largar?"}
+      {/* Grilla principal: área de juego + lista de jugadores */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-glow">
+          {roundPhase === "LOBBY" && (
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <h2 className="text-lg font-bold tracking-tight text-fg">
+                  Elegí cómo arrancar
                 </h2>
-                <p className="mt-1 text-sm text-muted">
-                  {roundSummary
-                    ? roundSummary.playedWithOthers
-                      ? roundSummary.didLocalWin
-                        ? "¡La rompiste! Te quedaste con la ronda."
-                        : "Buena pasada. Tocá Listo o arrancá otra ronda."
-                      : "Ronda jugada en solitario. Sumá a alguien al link para pelear victorias."
-                    : isMultiplayer
-                      ? `Cuando todos toquen "Listo" (${readyCount}/${players.length}), sale un minijuego al azar.`
-                      : "Estás solo en la sala. Podés largar directo para practicar o sumar amigos con el link."}
+                <p className="text-sm text-muted">
+                  {isMultiplayer
+                    ? `Tocá Listo (${readyCount}/${players.length}) y cuando estén todos sale un minijuego al azar.`
+                    : "Estás solo acá. Probá directo o pasá el link de la sala."}
                 </p>
               </div>
 
-              {roundSummary && (
-                <div className="space-y-3 rounded-xl border border-line bg-surface-2 p-4">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {isMultiplayer ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={connectionState !== "connected"}
+                      onKeyDown={preventSpaceOnButton}
+                      onClick={handleToggleReady}
+                      className={`cursor-pointer rounded-xl px-5 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        myReady
+                          ? "border border-live bg-live/15 text-live hover:bg-live/20"
+                          : "bg-accent text-on-accent hover:bg-accent/85"
+                      }`}
+                    >
+                      {myReady ? "Listo ✓ (cancelar)" : "Estoy listo"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={connectionState !== "connected"}
+                      onKeyDown={preventSpaceOnButton}
+                      onClick={(event) => {
+                        event.currentTarget.blur();
+                        void emitRoundStart();
+                      }}
+                      className="cursor-pointer rounded-xl border border-line bg-surface-2 px-4 py-2.5 font-mono text-xs font-semibold text-fg transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Largar igual
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={connectionState !== "connected"}
+                      onKeyDown={preventSpaceOnButton}
+                      onClick={(event) => {
+                        event.currentTarget.blur();
+                        void emitRoundStart();
+                      }}
+                      className="cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-on-accent transition hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Arrancar ronda al azar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={connectionState !== "connected"}
+                      onKeyDown={preventSpaceOnButton}
+                      onClick={(event) => {
+                        event.currentTarget.blur();
+                        void emitRoundStart({ forcedGame: "SEMAFORO" });
+                      }}
+                      className="cursor-pointer rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 font-mono text-xs font-semibold text-fg transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Largada de Semáforo
+                    </button>
+                    <button
+                      type="button"
+                      disabled={connectionState !== "connected"}
+                      onKeyDown={preventSpaceOnButton}
+                      onClick={(event) => {
+                        event.currentTarget.blur();
+                        void emitRoundStart({ forcedGame: "FRENO" });
+                      }}
+                      className="cursor-pointer rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 font-mono text-xs font-semibold text-fg transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Clavá el Freno
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {roundPhase === "PLAYING" && activeRound && (
+            <div className="flex min-h-[280px] flex-col justify-center gap-5">
+              {activeRound.joinedMidRound ? (
+                <div className="space-y-2 text-center">
+                  <span className="inline-block rounded-lg border border-accent/40 bg-accent-soft px-3 py-1 font-mono text-xs font-semibold text-fg">
+                    Ronda en curso
+                  </span>
+                  <h2 className="text-xl font-bold text-fg">
+                    {activeRound.game === "SEMAFORO"
+                      ? "Largada de Semáforo"
+                      : "Clavá el Freno"}
+                  </h2>
+                  <p className="mx-auto max-w-md text-sm text-muted">
+                    Ya habían arrancado cuando entraste. Apenas cierre esta
+                    pasada te sumás a la que viene.
+                  </p>
+                </div>
+              ) : activeRound.game === "SEMAFORO" ? (
+                <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold uppercase tracking-wider text-fg">
-                      Tiempos de la ronda
+                    <h2 className="text-lg font-bold text-fg">
+                      Largada de Semáforo
+                    </h2>
+                    <span className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 font-mono text-xs text-muted">
+                      Clic o Espacio
                     </span>
-                    {roundSummary.game === "FRENO" && (
-                      <span className="font-mono text-xs tabular-nums text-muted">
-                        Objetivo: {roundSummary.targetMs} ms
-                      </span>
-                    )}
                   </div>
 
-                  {roundSummary.results.length === 0 ? (
-                    <p className="text-xs text-muted">
-                      Nadie llegó a registrar marca en esta ronda.
-                    </p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {[...roundSummary.results]
-                        .sort((a, b) => {
-                          if (a.scoreMs === null && b.scoreMs === null) {
-                            return 0;
-                          }
-                          if (a.scoreMs === null) return 1;
-                          if (b.scoreMs === null) return -1;
-                          return a.scoreMs - b.scoreMs;
-                        })
-                        .map((entry) => {
-                          const isWinner =
-                            roundSummary.playedWithOthers &&
-                            roundSummary.winnerKeys.includes(entry.presenceKey);
-                          return (
-                            <li
-                              key={entry.presenceKey}
-                              className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${
-                                isWinner
-                                  ? "border-live/50 bg-live/10"
-                                  : "border-line bg-surface"
-                              }`}
-                            >
-                              <div className="flex min-w-0 items-center gap-2">
-                                <span className="truncate font-medium text-fg">
-                                  {entry.isGuest
-                                    ? entry.displayName
-                                    : `@${entry.displayName}`}
-                                </span>
-                                {isWinner && (
-                                  <span className="rounded bg-live/20 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-live">
-                                    Ganador
-                                  </span>
-                                )}
-                              </div>
+                  <div className="flex items-center justify-center gap-3 rounded-2xl border border-line bg-surface-2 py-6 sm:gap-5">
+                    {Array.from(
+                      { length: SEMAFORO_LIGHTS_COUNT },
+                      (_, index) => index + 1
+                    ).map((lightNumber) => {
+                      const isLit = lightNumber <= semaforoLightsLit;
+                      return (
+                        <div
+                          key={lightNumber}
+                          className={`h-11 w-11 rounded-full border-2 transition-all duration-75 sm:h-13 sm:w-13 ${
+                            isLit
+                              ? "border-danger bg-danger shadow-[0_0_24px_var(--danger)]"
+                              : "border-line bg-bg"
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
 
-                              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-fg">
-                                {entry.status === "false_start" ? (
-                                  <span className="text-danger">
-                                    Salida en falso
-                                  </span>
-                                ) : entry.status === "timeout" ||
-                                  entry.scoreMs === null ? (
-                                  <span className="text-muted">Sin tiempo</span>
-                                ) : roundSummary.game === "FRENO" ? (
-                                  <span>
-                                    ±{entry.scoreMs} ms{" "}
-                                    <span className="text-muted">
-                                      ({entry.rawElapsedMs} ms)
-                                    </span>
-                                  </span>
-                                ) : (
-                                  <span>{entry.scoreMs} ms</span>
-                                )}
-                              </span>
-                            </li>
-                          );
-                        })}
-                    </ul>
+                  <button
+                    type="button"
+                    onPointerDown={(event) => {
+                      if (event.button !== 0) {
+                        return;
+                      }
+                      handlePlayerAction();
+                    }}
+                    disabled={
+                      semaforoStage === "done" ||
+                      semaforoStage === "false_start" ||
+                      semaforoStage === "timeout"
+                    }
+                    className={`w-full cursor-pointer select-none rounded-2xl border px-5 py-5 text-center transition focus:outline-none ${
+                      semaforoStage === "go"
+                        ? "border-live bg-live/20 text-live"
+                        : semaforoStage === "false_start"
+                          ? "cursor-default border-danger/60 bg-danger/15 text-danger"
+                          : semaforoStage === "done"
+                            ? "cursor-default border-accent/60 bg-accent-soft text-fg"
+                            : "border-line bg-surface-2 text-fg hover:border-accent"
+                    }`}
+                  >
+                    {semaforoStage === "sequence" && (
+                      <span className="block text-sm font-bold sm:text-base">
+                        Esperá a que se apaguen las 5 luces...
+                      </span>
+                    )}
+                    {semaforoStage === "go" && (
+                      <span className="block text-xl font-extrabold uppercase tracking-wide">
+                        ¡YA! ¡TOCÁ O APRETÁ ESPACIO!
+                      </span>
+                    )}
+                    {semaforoStage === "false_start" && (
+                      <span className="block text-sm font-bold sm:text-base">
+                        ¡Salida en falso! Esperando al resto...
+                      </span>
+                    )}
+                    {semaforoStage === "timeout" && (
+                      <span className="block text-sm font-bold text-muted">
+                        Sin marca registrada.
+                      </span>
+                    )}
+                    {semaforoStage === "done" && (
+                      <span className="block font-mono text-base font-bold tabular-nums sm:text-lg">
+                        Tu marca: {localRoundResult?.scoreMs ?? 0} ms —
+                        Esperando al resto...
+                      </span>
+                    )}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-lg font-bold text-fg">
+                      Clavá el Freno
+                    </h2>
+                    <span className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 font-mono text-xs text-muted">
+                      Clic o Espacio
+                    </span>
+                  </div>
+
+                  <div className="grid gap-3 rounded-2xl border border-line bg-surface-2 p-5 text-center sm:grid-cols-2">
+                    <div>
+                      <p className="font-mono text-xs uppercase tracking-wider text-muted">
+                        Objetivo
+                      </p>
+                      <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-fg">
+                        {activeRound.targetMs} ms
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="font-mono text-xs uppercase tracking-wider text-muted">
+                        Cronómetro
+                      </p>
+                      <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-accent">
+                        {frenoStage === "prep"
+                          ? "Listos..."
+                          : frenoStage === "running_visible"
+                            ? `${frenoClockMs} ms`
+                            : frenoStage === "running_hidden"
+                              ? "OCULTO"
+                              : frenoStage === "timeout"
+                                ? "Sin tiempo"
+                                : `${frenoClockMs} ms`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onPointerDown={(event) => {
+                      if (event.button !== 0) {
+                        return;
+                      }
+                      handlePlayerAction();
+                    }}
+                    disabled={
+                      frenoStage === "prep" ||
+                      frenoStage === "done" ||
+                      frenoStage === "timeout"
+                    }
+                    className={`w-full cursor-pointer select-none rounded-2xl border px-5 py-5 text-center transition focus:outline-none ${
+                      frenoStage === "running_hidden"
+                        ? "border-accent bg-accent-soft text-fg"
+                        : frenoStage === "done"
+                          ? "cursor-default border-accent/60 bg-accent-soft text-fg"
+                          : frenoStage === "prep"
+                            ? "cursor-wait border-line bg-surface-2 text-muted"
+                            : "border-line bg-surface-2 text-fg hover:border-accent"
+                    }`}
+                  >
+                    {frenoStage === "prep" && (
+                      <span className="block text-sm font-bold sm:text-base">
+                        Preparate que arranca el cronómetro...
+                      </span>
+                    )}
+                    {frenoStage === "running_visible" && (
+                      <span className="block text-sm font-bold sm:text-base">
+                        Agarrá el ritmo, ¡al segundo 1 se tapa!
+                      </span>
+                    )}
+                    {frenoStage === "running_hidden" && (
+                      <span className="block text-base font-extrabold uppercase tracking-wide sm:text-lg">
+                        ¡A ojo! Frená en {activeRound.targetMs} ms
+                      </span>
+                    )}
+                    {frenoStage === "timeout" && (
+                      <span className="block text-sm font-bold text-muted">
+                        Se terminó el tiempo sin frenar.
+                      </span>
+                    )}
+                    {frenoStage === "done" && (
+                      <span className="block font-mono text-base font-bold tabular-nums sm:text-lg">
+                        Diferencia: ±
+                        {Math.abs(frenoClockMs - activeRound.targetMs)} ms —
+                        Esperando al resto...
+                      </span>
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {roundPhase === "CLOSING" && (
+            <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
+              <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-accent" />
+              <p className="font-mono text-sm font-semibold text-fg">
+                Cerrando ronda...
+              </p>
+              <p className="text-xs text-muted">
+                Juntando los tiempos de la sala.
+              </p>
+            </div>
+          )}
+
+          {roundPhase === "RESULTS" && roundSummary && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border-2 border-accent bg-surface-2 p-5 shadow-glow">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-md border border-accent/50 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-fg">
+                    {roundSummary.game === "SEMAFORO"
+                      ? "Largada de Semáforo"
+                      : "Clavá el Freno"}
+                  </span>
+                  {roundSummary.game === "FRENO" && (
+                    <span className="font-mono text-xs font-semibold tabular-nums text-muted">
+                      Objetivo: {roundSummary.targetMs} ms
+                    </span>
                   )}
+                </div>
 
+                {roundSummary.isMultiplayerRound ? (
+                  <div className="mt-4 space-y-4">
+                    {/* Titular ganador / empate y margen al 2° */}
+                    <div className="space-y-1">
+                      {summaryWinners.length === 0 ||
+                      roundSummary.bestValidScore === null ? (
+                        <h2 className="text-xl font-extrabold text-fg">
+                          Nadie clavó una marca válida esta ronda
+                        </h2>
+                      ) : summaryWinners.length >= 2 ? (
+                        <>
+                          <h2 className="text-xl font-extrabold text-fg">
+                            ¡Empate en la punta!{" "}
+                            <span className="font-mono tabular-nums text-accent">
+                              {roundSummary.game === "FRENO" ? "±" : ""}
+                              {roundSummary.bestValidScore} ms
+                            </span>
+                          </h2>
+                          <p className="text-sm text-muted">
+                            Comparten el primero:{" "}
+                            <span className="font-semibold text-fg">
+                              {summaryWinners.map(formatPlayerLabel).join(", ")}
+                            </span>
+                            {roundSummary.marginVsSecondMs !== null &&
+                            roundSummary.marginVsSecondMs > 0 &&
+                            roundSummary.secondPlaceLabel
+                              ? ` · +${roundSummary.marginVsSecondMs} ms sobre ${roundSummary.secondPlaceLabel}`
+                              : " · Empate exacto (0 ms de diferencia)"}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <h2 className="text-xl font-extrabold text-fg">
+                            Ganó {formatPlayerLabel(summaryWinners[0]!)}{" "}
+                            <span className="font-mono tabular-nums text-live">
+                              {roundSummary.game === "FRENO" ? "±" : ""}
+                              {roundSummary.bestValidScore} ms
+                            </span>
+                          </h2>
+                          <p className="font-mono text-xs tabular-nums text-muted">
+                            {roundSummary.marginVsSecondMs !== null &&
+                            roundSummary.secondPlaceLabel
+                              ? `Diferencia contra el 2° (${roundSummary.secondPlaceLabel}): +${roundSummary.marginVsSecondMs} ms`
+                              : "Única marca válida de la ronda"}
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Tabla ordenada de la ronda (salidas en falso al final) */}
+                    <ul className="space-y-2">
+                      {roundSummary.results.map((entry) => {
+                        const isWinner =
+                          roundSummary.winnerKeys.includes(entry.presenceKey) &&
+                          entry.status === "finished";
+                        return (
+                          <li
+                            key={entry.presenceKey}
+                            className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm ${
+                              isWinner
+                                ? "border-live/60 bg-surface"
+                                : "border-line bg-surface"
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="truncate font-medium text-fg">
+                                {formatPlayerLabel(entry)}
+                              </span>
+                              {isWinner && (
+                                <span className="rounded bg-live/20 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-live">
+                                  Ganador
+                                </span>
+                              )}
+                            </div>
+
+                            <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-fg">
+                              {entry.status === "false_start" ? (
+                                <span className="text-danger">
+                                  Salida en falso
+                                </span>
+                              ) : entry.status === "timeout" ||
+                                entry.scoreMs === null ? (
+                                <span className="text-muted">Sin tiempo</span>
+                              ) : roundSummary.game === "FRENO" ? (
+                                <span>
+                                  ±{entry.scoreMs} ms{" "}
+                                  <span className="text-muted">
+                                    ({entry.rawElapsedMs} ms)
+                                  </span>
+                                </span>
+                              ) : (
+                                <span>{entry.scoreMs} ms</span>
+                              )}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ) : (
+                  <div className="mt-4 space-y-3">
+                    {roundSummary.localStatus === "finished" &&
+                    roundSummary.localScoreMs !== null ? (
+                      <>
+                        <div>
+                          <p className="font-mono text-xs uppercase tracking-wider text-muted">
+                            Tu marca
+                          </p>
+                          <p className="mt-1 font-mono text-4xl font-extrabold tabular-nums text-fg">
+                            {roundSummary.game === "FRENO" ? "±" : ""}
+                            {roundSummary.localScoreMs} ms
+                          </p>
+                        </div>
+
+                        {roundSummary.game === "FRENO" && (
+                          <p className="font-mono text-xs tabular-nums text-muted">
+                            Frenaste en {roundSummary.localRawElapsedMs ?? 0} ms
+                            · Objetivo: {roundSummary.targetMs} ms
+                          </p>
+                        )}
+
+                        {roundSummary.soloBestComparison && (
+                          <p
+                            className={`font-mono text-xs font-semibold tabular-nums ${
+                              roundSummary.soloBestComparison.kind ===
+                                "improved" ||
+                              roundSummary.soloBestComparison.kind === "first"
+                                ? "text-live"
+                                : roundSummary.soloBestComparison.kind ===
+                                    "matched"
+                                  ? "text-accent"
+                                  : "text-muted"
+                            }`}
+                          >
+                            {roundSummary.soloBestComparison.kind === "first" &&
+                              "¡Primera marca tuya de las últimas 24 h!"}
+                            {roundSummary.soloBestComparison.kind ===
+                              "improved" &&
+                              `¡Mejoraste tu mejor marca de las últimas 24 h! (antes ${roundSummary.soloBestComparison.previousBestMs} ms)`}
+                            {roundSummary.soloBestComparison.kind ===
+                              "matched" &&
+                              `¡Igualaste tu mejor marca de las últimas 24 h! (${roundSummary.soloBestComparison.previousBestMs} ms)`}
+                            {roundSummary.soloBestComparison.kind ===
+                              "behind" &&
+                              `Tu mejor marca de las últimas 24 h sigue siendo ${roundSummary.soloBestComparison.previousBestMs} ms`}
+                          </p>
+                        )}
+                      </>
+                    ) : roundSummary.localStatus === "false_start" ? (
+                      <div>
+                        <p className="font-mono text-2xl font-extrabold text-danger">
+                          Salida en falso
+                        </p>
+                        <p className="mt-1 text-xs text-muted">
+                          Soltaste antes de que se apaguen todas las luces.
+                        </p>
+                      </div>
+                    ) : (
+                      <div>
+                        <p className="font-mono text-2xl font-extrabold text-muted">
+                          Sin marca registrada
+                        </p>
+                        <p className="mt-1 text-xs text-muted">
+                          Se cerró la ventana de tiempo de esta ronda.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="mt-4 border-t border-line pt-3">
                   {saveStatus.state === "saving" && (
                     <p className="font-mono text-xs text-muted">
-                      Guardando marca en tu perfil...
+                      Guardando marca...
                     </p>
                   )}
                   {saveStatus.state === "saved" && (
                     <p className="font-mono text-xs tabular-nums text-live">
-                      Marca guardada: {saveStatus.scoreMs} ms
-                      {saveStatus.wonRound ? " (¡+1 ronda ganada!)" : ""}.
+                      Marca guardada ({saveStatus.scoreMs} ms
+                      {saveStatus.wonRound ? " · ¡+1 victoria!" : ""}).
                     </p>
                   )}
                   {saveStatus.state === "skipped" && (
@@ -1312,270 +2000,37 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
                     </p>
                   )}
                 </div>
-              )}
-
-              {/* Controles de sala */}
-              <div className="flex flex-wrap items-center gap-3">
-                {isMultiplayer ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={connectionState !== "connected"}
-                      onClick={handleToggleReady}
-                      className={`cursor-pointer rounded-xl px-5 py-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                        myReady
-                          ? "border border-live bg-live/15 text-live hover:bg-live/20"
-                          : "bg-accent text-on-accent hover:bg-accent/85"
-                      }`}
-                    >
-                      {myReady ? "Listo ✓ (tocar para cancelar)" : "Estoy listo"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={connectionState !== "connected"}
-                      onClick={() => void emitRoundStart()}
-                      className="cursor-pointer rounded-xl border border-line bg-surface-2 px-4 py-3 font-mono text-xs font-semibold text-fg transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Largar igual
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      disabled={connectionState !== "connected"}
-                      onClick={() => void emitRoundStart()}
-                      className="cursor-pointer rounded-xl bg-accent px-5 py-3 text-sm font-bold text-on-accent transition hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Arrancar ronda aleatoria
-                    </button>
-                    <button
-                      type="button"
-                      disabled={connectionState !== "connected"}
-                      onClick={() => void emitRoundStart("SEMAFORO")}
-                      className="cursor-pointer rounded-xl border border-line bg-surface-2 px-4 py-3 font-mono text-xs font-semibold text-fg transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Jugar Semáforo
-                    </button>
-                    <button
-                      type="button"
-                      disabled={connectionState !== "connected"}
-                      onClick={() => void emitRoundStart("FRENO")}
-                      className="cursor-pointer rounded-xl border border-line bg-surface-2 px-4 py-3 font-mono text-xs font-semibold text-fg transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Jugar Clavá el Freno
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          ) : activeRound.joinedMidRound ? (
-            <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 text-center">
-              <span className="rounded-lg border border-accent/40 bg-accent-soft px-3 py-1 font-mono text-xs font-semibold text-fg">
-                Ronda en curso
-              </span>
-              <h2 className="text-xl font-bold text-fg">
-                {activeRound.game === "SEMAFORO"
-                  ? "Largada de Semáforo"
-                  : "Clavá el Freno"}
-              </h2>
-              <p className="max-w-md text-sm text-muted">
-                La ronda ya había largado cuando entraste. En unos segundos se
-                termina y corrés la siguiente.
-              </p>
-            </div>
-          ) : activeRound.game === "SEMAFORO" ? (
-            <div className="flex min-h-[320px] flex-col justify-between gap-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent">
-                    Minijuego 1
-                  </span>
-                  <h2 className="text-xl font-bold text-fg">
-                    Largada de Semáforo
-                  </h2>
-                </div>
-                <span className="rounded-lg border border-line bg-surface-2 px-3 py-1 font-mono text-xs text-muted">
-                  Clic o barra Espacio
-                </span>
               </div>
 
-              {/* Semáforo de 5 luces */}
-              <div className="flex items-center justify-center gap-3 rounded-2xl border border-line bg-surface-2 py-8 sm:gap-5">
-                {Array.from(
-                  { length: SEMAFORO_LIGHTS_COUNT },
-                  (_, index) => index + 1
-                ).map((lightNumber) => {
-                  const isLit = lightNumber <= semaforoLightsLit;
-                  return (
-                    <div
-                      key={lightNumber}
-                      className={`h-11 w-11 rounded-full border-2 transition-all duration-75 sm:h-14 sm:w-14 ${
-                        isLit
-                          ? "border-danger bg-danger shadow-[0_0_24px_var(--danger)]"
-                          : "border-line bg-bg"
-                      }`}
-                    />
-                  );
-                })}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onKeyDown={preventSpaceOnButton}
+                  onClick={handlePlayAnotherRound}
+                  className="cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-on-accent transition hover:bg-accent/85"
+                >
+                  Otra ronda
+                </button>
+                <button
+                  type="button"
+                  onKeyDown={preventSpaceOnButton}
+                  onClick={handleReturnToLobby}
+                  className="cursor-pointer rounded-xl border border-line bg-surface-2 px-4 py-2.5 font-mono text-xs font-semibold text-fg transition hover:border-accent"
+                >
+                  Volver a la sala
+                </button>
               </div>
-
-              {/* Pad de reacción */}
-              <button
-                type="button"
-                onPointerDown={(event) => {
-                  if (event.button !== 0) {
-                    return;
-                  }
-                  handlePlayerAction();
-                }}
-                disabled={
-                  semaforoStage === "done" ||
-                  semaforoStage === "false_start" ||
-                  semaforoStage === "timeout"
-                }
-                className={`w-full cursor-pointer select-none rounded-2xl border px-6 py-7 text-center transition focus:outline-none ${
-                  semaforoStage === "go"
-                    ? "border-live bg-live/20 text-live"
-                    : semaforoStage === "false_start"
-                      ? "cursor-default border-danger/60 bg-danger/15 text-danger"
-                      : semaforoStage === "done"
-                        ? "cursor-default border-accent/60 bg-accent-soft text-fg"
-                        : "border-line bg-surface-2 text-fg hover:border-accent"
-                }`}
-              >
-                {semaforoStage === "sequence" && (
-                  <span className="block text-base font-bold">
-                    Esperá a que se apaguen todas las luces...
-                  </span>
-                )}
-                {semaforoStage === "go" && (
-                  <span className="block text-xl font-extrabold uppercase tracking-wide">
-                    ¡YA! ¡TOCÁ O APRETÁ ESPACIO!
-                  </span>
-                )}
-                {semaforoStage === "false_start" && (
-                  <span className="block text-base font-bold">
-                    ¡Salida en falso! Te adelantaste a las luces.
-                  </span>
-                )}
-                {semaforoStage === "timeout" && (
-                  <span className="block text-base font-bold text-muted">
-                    Se acabó el tiempo de la ronda.
-                  </span>
-                )}
-                {semaforoStage === "done" && (
-                  <span className="block font-mono text-lg font-bold tabular-nums">
-                    Tu tiempo: {localRoundResult?.scoreMs ?? 0} ms — esperando al
-                    resto...
-                  </span>
-                )}
-              </button>
-            </div>
-          ) : (
-            <div className="flex min-h-[320px] flex-col justify-between gap-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-accent">
-                    Minijuego 2
-                  </span>
-                  <h2 className="text-xl font-bold text-fg">Clavá el Freno</h2>
-                </div>
-                <span className="rounded-lg border border-line bg-surface-2 px-3 py-1 font-mono text-xs text-muted">
-                  Clic o barra Espacio
-                </span>
-              </div>
-
-              <div className="grid gap-4 rounded-2xl border border-line bg-surface-2 p-6 text-center sm:grid-cols-2">
-                <div>
-                  <p className="font-mono text-xs uppercase tracking-wider text-muted">
-                    Objetivo a clavar
-                  </p>
-                  <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-fg">
-                    {activeRound.targetMs} ms
-                  </p>
-                </div>
-
-                <div>
-                  <p className="font-mono text-xs uppercase tracking-wider text-muted">
-                    Cronómetro
-                  </p>
-                  <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-accent">
-                    {frenoStage === "prep"
-                      ? "Listos..."
-                      : frenoStage === "running_visible"
-                        ? `${frenoClockMs} ms`
-                        : frenoStage === "running_hidden"
-                          ? "OCULTO"
-                          : frenoStage === "timeout"
-                            ? "Tiempo agotado"
-                            : `${frenoClockMs} ms`}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onPointerDown={(event) => {
-                  if (event.button !== 0) {
-                    return;
-                  }
-                  handlePlayerAction();
-                }}
-                disabled={
-                  frenoStage === "prep" ||
-                  frenoStage === "done" ||
-                  frenoStage === "timeout"
-                }
-                className={`w-full cursor-pointer select-none rounded-2xl border px-6 py-7 text-center transition focus:outline-none ${
-                  frenoStage === "running_hidden"
-                    ? "border-accent bg-accent-soft text-fg"
-                    : frenoStage === "done"
-                      ? "cursor-default border-live/60 bg-live/15 text-fg"
-                      : frenoStage === "prep"
-                        ? "cursor-wait border-line bg-surface-2 text-muted"
-                        : "border-line bg-surface-2 text-fg hover:border-accent"
-                }`}
-              >
-                {frenoStage === "prep" && (
-                  <span className="block text-base font-bold">
-                    Preparate que arranca el cronómetro...
-                  </span>
-                )}
-                {frenoStage === "running_visible" && (
-                  <span className="block text-base font-bold">
-                    Memorizá el ritmo, ¡en 1 segundo se tapa el reloj!
-                  </span>
-                )}
-                {frenoStage === "running_hidden" && (
-                  <span className="block text-lg font-extrabold uppercase tracking-wide">
-                    ¡A ojo! Tocá o apretá Espacio en {activeRound.targetMs} ms
-                  </span>
-                )}
-                {frenoStage === "timeout" && (
-                  <span className="block text-base font-bold text-muted">
-                    Pasó demasiado tiempo sin frenar.
-                  </span>
-                )}
-                {frenoStage === "done" && (
-                  <span className="block font-mono text-lg font-bold tabular-nums">
-                    Diferencia: ±
-                    {Math.abs(frenoClockMs - activeRound.targetMs)} ms —
-                    esperando al resto...
-                  </span>
-                )}
-              </button>
             </div>
           )}
         </section>
 
-        {/* Sidebar de jugadores en sala */}
-        <aside className="rounded-2xl border border-line bg-surface p-5 shadow-glow sm:p-6">
-          <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+        {/* Sidebar fija de 280px en desktop */}
+        <aside className="rounded-2xl border border-line bg-surface p-4 shadow-glow">
+          <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
             <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-fg">
-              En esta sala ({players.length})
+              En la sala ({players.length})
             </h2>
-            {isMultiplayer && !activeRound && (
+            {isMultiplayer && roundPhase === "LOBBY" && (
               <span className="font-mono text-[11px] tabular-nums text-muted">
                 {readyCount}/{players.length} listos
               </span>
@@ -1583,38 +2038,35 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
           </div>
 
           {players.length === 0 ? (
-            <p className="mt-4 text-xs text-muted">
+            <p className="mt-3 text-xs text-muted">
               Cargando jugadores conectados...
             </p>
           ) : (
-            <ul className="mt-4 space-y-2.5">
+            <ul className="mt-3 space-y-2">
               {players.map((player) => {
                 const isSelf = presenceKey === player.presenceKey;
-                const liveResult = activeRound
-                  ? roundResults.find(
-                      (result) => result.presenceKey === player.presenceKey
-                    )
-                  : null;
+                const liveResult =
+                  roundPhase === "PLAYING" || roundPhase === "CLOSING"
+                    ? roundResults.find(
+                        (result) => result.presenceKey === player.presenceKey
+                      )
+                    : null;
 
                 return (
                   <li
                     key={player.presenceKey}
                     className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-fg">
-                        {player.isGuest
-                          ? player.displayName
-                          : `@${player.displayName}`}
-                        {isSelf && (
-                          <span className="ml-1.5 font-mono text-[11px] text-muted">
-                            (vos)
-                          </span>
-                        )}
-                      </p>
-                    </div>
+                    <p className="min-w-0 truncate text-sm font-medium text-fg">
+                      {formatPlayerLabel(player)}
+                      {isSelf && (
+                        <span className="ml-1 font-mono text-[11px] text-muted">
+                          (vos)
+                        </span>
+                      )}
+                    </p>
 
-                    {activeRound ? (
+                    {roundPhase === "PLAYING" || roundPhase === "CLOSING" ? (
                       liveResult ? (
                         <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-live">
                           {liveResult.status === "false_start"
@@ -1643,13 +2095,6 @@ export function PlayRoom({ initialRoomCode, currentUser }: PlayRoomProps) {
                 );
               })}
             </ul>
-          )}
-
-          {activeRound && roundResults.length > 0 && (
-            <p className="mt-4 text-xs text-muted">
-              Cada jugador mide el tiempo en su propio dispositivo y comparte la
-              marca con la sala.
-            </p>
           )}
         </aside>
       </div>

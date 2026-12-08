@@ -6,7 +6,10 @@ import { Suspense } from "react";
 import { PlayLeaderboards } from "@/components/play/leaderboards";
 import { PlayRoom } from "@/components/play/play-room";
 import { prisma } from "@/lib/prisma";
-import { getMinigameLeaderboards } from "@/lib/queries/minigames";
+import {
+  getMinigameLeaderboards,
+  getUserMinigameBest24h,
+} from "@/lib/queries/minigames";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -57,15 +60,18 @@ async function PlayContent({
     leaderboards,
   ] = await Promise.all([supabase.auth.getUser(), getMinigameLeaderboards()]);
 
-  const profile = user
-    ? await prisma.profile.findUnique({
-        where: { id: user.id },
-        select: {
-          username: true,
-          avatarUrl: true,
-        },
-      })
-    : null;
+  const [profile, initialPersonalBest24h] = user
+    ? await Promise.all([
+        prisma.profile.findUnique({
+          where: { id: user.id },
+          select: {
+            username: true,
+            avatarUrl: true,
+          },
+        }),
+        getUserMinigameBest24h(user.id),
+      ])
+    : [null, { SEMAFORO: null, FRENO: null }];
 
   const currentUser = profile
     ? {
@@ -75,11 +81,12 @@ async function PlayContent({
     : null;
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       <PlayRoom
         key={roomCode}
         initialRoomCode={roomCode}
         currentUser={currentUser}
+        initialPersonalBest24h={initialPersonalBest24h}
       />
       <PlayLeaderboards data={leaderboards} />
     </div>
@@ -88,11 +95,11 @@ async function PlayContent({
 
 function PlayFallback() {
   return (
-    <div className="space-y-6">
-      <div className="h-32 animate-pulse rounded-2xl border border-line bg-surface" />
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="h-80 animate-pulse rounded-2xl border border-line bg-surface lg:col-span-2" />
-        <div className="h-80 animate-pulse rounded-2xl border border-line bg-surface" />
+    <div className="space-y-4">
+      <div className="h-14 animate-pulse rounded-2xl border border-line bg-surface" />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="h-72 animate-pulse rounded-2xl border border-line bg-surface" />
+        <div className="h-56 animate-pulse rounded-2xl border border-line bg-surface" />
       </div>
     </div>
   );
@@ -104,23 +111,23 @@ export default function PlayPage({
   searchParams: Promise<{ sala?: string | string[] }>;
 }) {
   return (
-    <div className="space-y-8">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-extrabold tracking-tight text-fg sm:text-4xl">
-          Pique de minijuegos
+    <main className="flex flex-1 flex-col items-center gap-5 px-4 py-8">
+      <header className="w-full max-w-4xl space-y-1">
+        <h1 className="text-2xl font-extrabold tracking-tight text-fg sm:text-3xl">
+          Jugá con amigos
         </h1>
-        <p className="max-w-2xl text-sm text-muted">
-          Probá tus reflejos en{" "}
-          <span className="font-semibold text-fg">Largada de Semáforo</span> o
-          calculá la distancia en{" "}
-          <span className="font-semibold text-fg">Clavá el Freno</span>. Armá
-          una sala, compartí el link y medite contra el resto.
+        <p className="text-sm text-muted">
+          <span className="font-semibold text-fg">Largada de Semáforo</span> y{" "}
+          <span className="font-semibold text-fg">Clavá el Freno</span> en la
+          misma sala. Pasá el link o tirate unas rondas solo.
         </p>
       </header>
 
-      <Suspense fallback={<PlayFallback />}>
-        <PlayContent searchParamsPromise={searchParams} />
-      </Suspense>
-    </div>
+      <div className="w-full max-w-4xl">
+        <Suspense fallback={<PlayFallback />}>
+          <PlayContent searchParamsPromise={searchParams} />
+        </Suspense>
+      </div>
+    </main>
   );
 }

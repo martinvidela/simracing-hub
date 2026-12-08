@@ -16,7 +16,7 @@ const GAME_COPY: Record<
   SEMAFORO: {
     title: "Largada de Semáforo",
     subtitle: "Reflejos apenas se apagan las 5 luces.",
-    metricLabel: "Mejor reacción",
+    metricLabel: "Mejor tiempo",
   },
   FRENO: {
     title: "Clavá el Freno",
@@ -38,7 +38,7 @@ function PilotCell({
   const initial = username.charAt(0).toUpperCase() || "P";
 
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
+    <div className="flex min-w-0 items-center gap-2">
       <span className="w-5 shrink-0 font-mono text-xs font-semibold tabular-nums text-muted">
         #{rank}
       </span>
@@ -49,11 +49,11 @@ function PilotCell({
           <img
             src={safeAvatar}
             alt={username}
-            className="h-6 w-6 shrink-0 rounded-full border border-line object-cover"
+            className="h-5 w-5 shrink-0 rounded-full border border-line object-cover"
           />
         </>
       ) : (
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line bg-accent-soft font-mono text-[11px] font-bold text-fg">
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-line bg-accent-soft font-mono text-[10px] font-bold text-fg">
           {initial}
         </span>
       )}
@@ -71,29 +71,29 @@ function GameLeaderboardCard({ board }: { board: GameLeaderboardData }) {
   const copy = GAME_COPY[board.game];
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5 shadow-glow sm:p-6">
-      <div className="border-b border-line pb-4">
-        <h2 className="text-lg font-bold tracking-tight text-fg">
+    <section className="rounded-2xl border border-line bg-surface p-4 shadow-glow sm:p-5">
+      <div className="border-b border-line pb-3">
+        <h3 className="text-base font-bold tracking-tight text-fg">
           {copy.title}
-        </h2>
-        <p className="mt-1 text-xs text-muted">{copy.subtitle}</p>
+        </h3>
+        <p className="mt-0.5 text-xs text-muted">{copy.subtitle}</p>
       </div>
 
-      <div className="mt-5 grid gap-5 sm:grid-cols-2">
-        <div className="rounded-xl border border-line bg-surface-2 p-4">
+      <div className="mt-3 space-y-3">
+        <div className="rounded-xl border border-line bg-surface-2 p-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-fg">
-              Top 10 Rondas ganadas
-            </h3>
-            <span className="font-mono text-[11px] text-muted">Histórico</span>
+            <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-fg">
+              Más rondas ganadas
+            </h4>
+            <span className="font-mono text-[11px] text-muted">Top 10</span>
           </div>
 
           {board.topWins.length === 0 ? (
-            <p className="mt-4 text-xs text-muted">
-              Todavía no hay ganadores en rondas contra otros pilotos.
+            <p className="mt-2.5 text-xs text-muted">
+              Todavía nadie ganó una ronda con amigos acá.
             </p>
           ) : (
-            <ol className="mt-3 space-y-2">
+            <ol className="mt-2.5 space-y-1.5">
               {board.topWins.map((entry, index) => (
                 <li
                   key={entry.userId}
@@ -113,22 +113,22 @@ function GameLeaderboardCard({ board }: { board: GameLeaderboardData }) {
           )}
         </div>
 
-        <div className="rounded-xl border border-line bg-surface-2 p-4">
+        <div className="rounded-xl border border-line bg-surface-2 p-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-fg">
-              Top 10 Últimas 24 h
-            </h3>
+            <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-fg">
+              Top 24 h
+            </h4>
             <span className="font-mono text-[11px] text-muted">
               {copy.metricLabel}
             </span>
           </div>
 
           {board.top24hBest.length === 0 ? (
-            <p className="mt-4 text-xs text-muted">
+            <p className="mt-2.5 text-xs text-muted">
               Sin marcas en las últimas 24 h. ¡Tirate una ronda!
             </p>
           ) : (
-            <ol className="mt-3 space-y-2">
+            <ol className="mt-2.5 space-y-1.5">
               {board.top24hBest.map((entry, index) => (
                 <li
                   key={entry.userId}
@@ -155,21 +155,21 @@ function GameLeaderboardCard({ board }: { board: GameLeaderboardData }) {
 
 export function PlayLeaderboards({ data }: PlayLeaderboardsProps) {
   return (
-    <div className="space-y-4">
+    <section className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-xl font-bold tracking-tight text-fg">
-          Rankings de la pista
+        <h2 className="text-lg font-bold tracking-tight text-fg">
+          Rankings
         </h2>
         <p className="text-xs text-muted">
-          Los duelos de 2 o más pilotos suman rondas ganadas; jugando solo
-          también marcás para las últimas 24 h.
+          De a 2 o más suman victorias; jugando solo igual marcás en el top
+          24 h.
         </p>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <GameLeaderboardCard board={data.semaforo} />
         <GameLeaderboardCard board={data.freno} />
       </div>
-    </div>
+    </section>
   );
 }

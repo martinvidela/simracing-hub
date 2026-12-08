@@ -1,5 +1,7 @@
 export type MinigameKind = "SEMAFORO" | "FRENO";
 
+export type PersonalBest24h = Record<MinigameKind, number | null>;
+
 export interface LeaderboardWinsEntry {
   userId: string;
   username: string;
