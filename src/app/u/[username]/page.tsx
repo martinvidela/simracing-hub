@@ -7,6 +7,7 @@ import {
   type ProfilePostItem,
 } from "@/components/profile/profile-activity-tabs";
 import { ProfileHeader } from "@/components/profile/profile-header";
+import { ProfileWall } from "@/components/profile/profile-wall";
 import { prisma } from "@/lib/prisma";
 import { getPublicProfileByUsername } from "@/lib/queries/profile";
 import {
@@ -24,12 +25,22 @@ const memberSinceFormatter = new Intl.DateTimeFormat("es-AR", {
 
 type PublicProfileGateProps = {
   paramsPromise: Promise<{ username: string }>;
+  searchParamsPromise: Promise<Record<string, string | string[] | undefined>>;
 };
 
-async function PublicProfileGate({ paramsPromise }: PublicProfileGateProps) {
+async function PublicProfileGate({
+  paramsPromise,
+  searchParamsPromise,
+}: PublicProfileGateProps) {
   await connection();
 
-  const { username } = await paramsPromise;
+  const [{ username }, resolvedSearchParams] = await Promise.all([
+    paramsPromise,
+    searchParamsPromise,
+  ]);
+  const rawTab = Array.isArray(resolvedSearchParams.tab)
+    ? resolvedSearchParams.tab[0]
+    : resolvedSearchParams.tab;
   let decodedUsername: string;
   try {
     decodedUsername = decodeURIComponent(username);
@@ -122,15 +133,21 @@ async function PublicProfileGate({ paramsPromise }: PublicProfileGateProps) {
       />
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <ProfileActivityTabs
-          profileId={profile.id}
-          posts={serializedPosts}
-          comments={serializedComments}
-          wallComments={wallComments}
-          wallCount={counts.wall}
-          currentUserId={user?.id ?? null}
-          viewerHasProfile={Boolean(viewerProfile)}
-        />
+        <div className="min-w-0 space-y-8">
+          <ProfileActivityTabs
+            posts={serializedPosts}
+            comments={serializedComments}
+            initialTab={rawTab}
+          />
+
+          <ProfileWall
+            profileId={profile.id}
+            comments={wallComments}
+            wallCount={counts.wall}
+            currentUserId={user?.id ?? null}
+            viewerHasProfile={Boolean(viewerProfile)}
+          />
+        </div>
 
         {/* Ficha lateral compacta solo en desktop para no duplicar bloques en mobile */}
         <aside className="hidden space-y-3 rounded-2xl border border-line bg-surface p-4 lg:block">
@@ -220,7 +237,10 @@ export default function PublicProfilePage(props: PageProps<"/u/[username]">) {
   return (
     <main className="flex flex-1 flex-col items-center px-3 py-6 sm:px-4 sm:py-8">
       <Suspense fallback={<PublicProfileSkeleton />}>
-        <PublicProfileGate paramsPromise={props.params} />
+        <PublicProfileGate
+          paramsPromise={props.params}
+          searchParamsPromise={props.searchParams}
+        />
       </Suspense>
     </main>
   );

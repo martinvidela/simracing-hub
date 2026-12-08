@@ -143,7 +143,7 @@ export function ProfileHeader({
         )}
 
         {/* Línea compacta de contadores */}
-        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
           <span>
             <span className="font-mono font-semibold tabular-nums text-fg">
               {counts.posts}
@@ -156,13 +156,18 @@ export function ProfileHeader({
             </span>{" "}
             {counts.comments === 1 ? "comentario" : "comentarios"}
           </span>
-          <span>
+          <a
+            href="#muro"
+            className="inline-flex min-h-[44px] items-center gap-1 transition-colors hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+          >
             <span className="font-mono font-semibold tabular-nums text-fg">
               {counts.wall}
-            </span>{" "}
-            {counts.wall === 1 ? "mensaje en el muro" : "mensajes en el muro"}
-          </span>
-        </p>
+            </span>
+            <span>
+              {counts.wall === 1 ? "mensaje en el muro" : "mensajes en el muro"}
+            </span>
+          </a>
+        </div>
       </div>
 
       {isOwner && isEditing && (

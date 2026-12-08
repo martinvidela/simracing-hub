@@ -2,10 +2,6 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import {
-  ProfileWall,
-  type WallCommentItem,
-} from "@/components/profile/profile-wall";
 import { POST_CATEGORY_LABELS } from "@/validators/post";
 
 export type ProfilePostItem = {
@@ -29,16 +25,20 @@ export type ProfileCommentItem = {
 };
 
 interface ProfileActivityTabsProps {
-  profileId: string;
   posts: ProfilePostItem[];
   comments: ProfileCommentItem[];
-  wallComments: WallCommentItem[];
-  wallCount: number;
-  currentUserId: string | null;
-  viewerHasProfile: boolean;
+  initialTab?: string;
 }
 
-type ProfileTabKey = "posts" | "comments" | "wall";
+type ProfileTabKey = "posts" | "comments";
+
+function normalizeTab(rawTab: string | undefined): ProfileTabKey {
+  if (rawTab === "comments" || rawTab === "comentarios") {
+    return "comments";
+  }
+  // Fallback limpio a Posts (incluye links viejos con tab=muro).
+  return "posts";
+}
 
 const activityDateFormatter = new Intl.DateTimeFormat("es-AR", {
   day: "2-digit",
@@ -46,20 +46,17 @@ const activityDateFormatter = new Intl.DateTimeFormat("es-AR", {
 });
 
 export function ProfileActivityTabs({
-  profileId,
   posts,
   comments,
-  wallComments,
-  wallCount,
-  currentUserId,
-  viewerHasProfile,
+  initialTab,
 }: ProfileActivityTabsProps) {
-  const [activeTab, setActiveTab] = useState<ProfileTabKey>("posts");
+  const [activeTab, setActiveTab] = useState<ProfileTabKey>(() =>
+    normalizeTab(initialTab),
+  );
 
   const tabs: ReadonlyArray<{ key: ProfileTabKey; label: string }> = [
     { key: "posts", label: "Posts" },
     { key: "comments", label: "Comentarios" },
-    { key: "wall", label: `Muro (${wallCount})` },
   ];
 
   return (
@@ -175,17 +172,6 @@ export function ProfileActivityTabs({
               ))}
             </ul>
           )}
-        </div>
-      )}
-
-      {activeTab === "wall" && (
-        <div role="tabpanel" className="animate-enter min-w-0">
-          <ProfileWall
-            profileId={profileId}
-            comments={wallComments}
-            currentUserId={currentUserId}
-            viewerHasProfile={viewerHasProfile}
-          />
         </div>
       )}
     </section>
