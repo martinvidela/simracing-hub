@@ -4,7 +4,7 @@
 /* Temas: dark es el valor por defecto (también sin data-theme).       */
 /* ------------------------------------------------------------------ */
 :root,
-html[data-theme="dark"] {
+[data-theme="dark"] {
   --bg: #000000;
   --surface: color-mix(in srgb, #2a0f4f 44%, #08050d);
   --surface-2: color-mix(in srgb, #2a0f4f 74%, #0c0715);
@@ -21,7 +21,7 @@ html[data-theme="dark"] {
   color-scheme: dark;
 }
 
-html[data-theme="light"] {
+[data-theme="light"] {
   --bg: #f4f5f8;
   --surface: #ffffff;
   --surface-2: #eceef4;
@@ -196,5 +196,18 @@ body {
 
   .ui-card:hover {
     transform: none !important;
+  }
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
   }
 }

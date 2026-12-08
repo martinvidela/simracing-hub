@@ -1,3 +1,5 @@
+"use client";
+
 import { isSafeHttpUrl } from "@/validators/post";
 
 interface PostAudioPlayerProps {
@@ -14,16 +16,22 @@ export function PostAudioPlayer({
   }
 
   return (
-    <div className="mt-3 min-w-0 space-y-1">
-      <div className="flex items-center justify-between gap-2 text-xs text-muted">
-        <span>Audio del piloto</span>
-        {typeof audioDurationSec === "number" && audioDurationSec > 0 && (
-          <span className="font-mono tabular-nums text-muted">
-            {audioDurationSec} s
-          </span>
-        )}
-      </div>
-      <audio controls preload="none" src={audioUrl} className="w-full" />
+    <div
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+      className="mt-3 flex min-w-0 items-center gap-2.5"
+    >
+      <audio
+        controls
+        preload="none"
+        src={audioUrl}
+        className="h-10 min-w-0 flex-1"
+      />
+      {typeof audioDurationSec === "number" && audioDurationSec > 0 && (
+        <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
+          {`${audioDurationSec}s`}
+        </span>
+      )}
     </div>
   );
 }

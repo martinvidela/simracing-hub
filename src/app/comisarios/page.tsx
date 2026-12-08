@@ -56,9 +56,9 @@ async function ComisariosGate() {
         <p className="mt-4 text-sm leading-relaxed text-muted">
           Revisá los posts enviados por la comunidad y votá{" "}
           <strong className="text-danger">Turbodeletear</strong> o{" "}
-          <strong className="text-live">Perdonado wachin de poca</strong>. Con un
+          <strong className="text-live">Perdonado wachin de epoca</strong>. Con un
           mínimo de 5 votos: más del 65% a Turbodeletear elimina el post; 50% o
-          más a Perdonado wachin de poca lo absuelve.
+          más a Perdonado wachin de epoca lo absuelve.
         </p>
 
         {isAuthenticated && !profile && (

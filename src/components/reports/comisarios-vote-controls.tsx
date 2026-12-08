@@ -65,7 +65,7 @@ export function ComisariosVoteControls({
       if (result.resolution === "DELETED") {
         setStatusNote("Caso cerrado: el post fue turbodeleteado.");
       } else if (result.resolution === "KEPT") {
-        setStatusNote("Caso cerrado: Perdonado wachin de poca.");
+        setStatusNote("Caso cerrado: Perdonado wachin de epoca.");
       }
     });
   }
@@ -87,7 +87,7 @@ export function ComisariosVoteControls({
       setStatusNote(
         result.resolution === "DELETED"
           ? "Resuelto por Admin: post turbodeleteado."
-          : "Resuelto por Admin: Perdonado wachin de poca.",
+          : "Resuelto por Admin: Perdonado wachin de epoca.",
       );
     });
   }
@@ -102,7 +102,7 @@ export function ComisariosVoteControls({
             <span className="tabular-nums text-muted">({deletePct}%)</span>
           </span>
           <span className="text-live">
-            Perdonado wachin de poca:{" "}
+            Perdonado wachin de epoca:{" "}
             <strong className="tabular-nums">{keepVotes}</strong>{" "}
             <span className="tabular-nums text-muted">({keepPct}%)</span>
           </span>
@@ -162,7 +162,7 @@ export function ComisariosVoteControls({
                 : "border-line bg-surface-2 text-fg hover:border-live/60 hover:text-live"
             }`}
           >
-            Perdonado wachin de poca (
+            Perdonado wachin de epoca (
             <span className="tabular-nums">{keepVotes}</span>)
           </button>
         </div>
@@ -187,7 +187,7 @@ export function ComisariosVoteControls({
             disabled={isPending}
             className="rounded-lg border border-live/50 bg-live/10 px-3 py-1 font-mono text-[11px] font-semibold text-live transition hover:bg-live/20 disabled:opacity-60"
           >
-            Resolver: Perdonado wachin de poca
+            Resolver: Perdonado wachin de epoca
           </button>
         </div>
       )}

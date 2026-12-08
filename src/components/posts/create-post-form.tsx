@@ -757,18 +757,10 @@ export function CreatePostForm() {
             </div>
 
             {audioAttachment && (
-              <div className="space-y-2 pt-1">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="min-w-0 truncate text-muted">
                     {audioAttachment.label}
-                    {audioAttachment.durationKnown && (
-                      <>
-                        {" · "}
-                        <span className="font-mono tabular-nums text-fg">
-                          {audioAttachment.durationSec} s
-                        </span>
-                      </>
-                    )}
                   </span>
                   <button
                     type="button"
@@ -779,12 +771,19 @@ export function CreatePostForm() {
                   </button>
                 </div>
 
-                <audio
-                  controls
-                  preload="metadata"
-                  src={audioAttachment.previewUrl}
-                  className="w-full"
-                />
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <audio
+                    controls
+                    preload="metadata"
+                    src={audioAttachment.previewUrl}
+                    className="h-10 min-w-0 flex-1"
+                  />
+                  {audioAttachment.durationKnown && (
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
+                      {`${audioAttachment.durationSec}s`}
+                    </span>
+                  )}
+                </div>
               </div>
             )}
 
