@@ -18,6 +18,65 @@ export const POST_CATEGORY_LABELS: Record<PostCategory, string> = {
   DEBATE: "Debate",
 };
 
+export const MAX_POST_AUDIO_BYTES = 2 * 1024 * 1024;
+export const MIN_POST_AUDIO_SECONDS = 1;
+export const MAX_POST_AUDIO_SECONDS = 20;
+
+export const ALLOWED_AUDIO_MIME_TO_EXT = {
+  "audio/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+} as const;
+
+export type AllowedAudioMime = keyof typeof ALLOWED_AUDIO_MIME_TO_EXT;
+
+const ALLOWED_AUDIO_MIMES = [
+  "audio/webm",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/mpeg",
+  "audio/wav",
+] as const satisfies readonly AllowedAudioMime[];
+
+export function normalizeAudioMime(rawMime: string): AllowedAudioMime | null {
+  const baseMime = rawMime.split(";")[0]?.trim().toLowerCase() ?? "";
+  return ALLOWED_AUDIO_MIMES.find((mime) => mime === baseMime) ?? null;
+}
+
+export const postAudioFileSchema = z.object({
+  size: z
+    .number({
+      error: "El tamaño del archivo de audio no es válido.",
+    })
+    .int()
+    .min(1, "El archivo de audio está vacío.")
+    .max(MAX_POST_AUDIO_BYTES, "El audio no puede pesar más de 2 MB."),
+  mime: z.enum(ALLOWED_AUDIO_MIMES, {
+    error: "Formato de audio no compatible. Usá WebM, OGG, M4A, MP3 o WAV.",
+  }),
+});
+
+function parseOptionalAudioDuration(value: unknown): unknown {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.length === 0) {
+      return undefined;
+    }
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : value;
+  }
+
+  return value;
+}
+
 export function isSafeHttpUrl(value: string | null | undefined): value is string {
   if (!value) {
     return false;
@@ -88,6 +147,23 @@ export const createPostSchema = z.object({
       .refine(
         (value) => isSafeHttpUrl(value),
         "La URL debe ser válida y usar protocolo http:// o https://.",
+      )
+      .optional(),
+  ),
+  audioDurationSec: z.preprocess(
+    parseOptionalAudioDuration,
+    z
+      .number({
+        error: "La duración del audio debe ser numérica.",
+      })
+      .int("La duración del audio debe expresarse en segundos enteros.")
+      .min(
+        MIN_POST_AUDIO_SECONDS,
+        "El audio debe durar al menos 1 segundo.",
+      )
+      .max(
+        MAX_POST_AUDIO_SECONDS,
+        "El audio no puede durar más de 20 segundos.",
       )
       .optional(),
   ),

@@ -6,7 +6,16 @@ import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
 import { extractTwitchClipSlug, getTwitchClipThumbnail } from "@/lib/twitch";
 import { isValidUuid } from "@/validators/interaction";
-import { createPostSchema } from "@/validators/post";
+import {
+  ALLOWED_AUDIO_MIME_TO_EXT,
+  createPostSchema,
+  isSafeHttpUrl,
+  normalizeAudioMime,
+  postAudioFileSchema,
+  type AllowedAudioMime,
+} from "@/validators/post";
+
+const POST_AUDIO_BUCKET = "post-audio";
 
 export type CreatePostActionState = {
   error?: string;
@@ -18,12 +27,20 @@ export type CreatePostActionState = {
     category?: string[];
     mediaUrl?: string[];
     pollOptions?: string[];
+    audio?: string[];
   };
 };
 
 export type DeletePostResult = {
   ok: boolean;
   error?: string;
+};
+
+type ValidatedAudioUpload = {
+  file: File;
+  mime: AllowedAudioMime;
+  ext: (typeof ALLOWED_AUDIO_MIME_TO_EXT)[AllowedAudioMime];
+  durationSec: number;
 };
 
 export async function createPost(
@@ -35,6 +52,7 @@ export async function createPost(
     content: formData.get("content"),
     category: formData.get("category"),
     mediaUrl: formData.get("mediaUrl"),
+    audioDurationSec: formData.get("audioDurationSec"),
     pollOptions: formData.getAll("pollOptions"),
   };
 
@@ -50,7 +68,51 @@ export async function createPost(
         category: flattened.fieldErrors.category,
         mediaUrl: flattened.fieldErrors.mediaUrl,
         pollOptions: flattened.fieldErrors.pollOptions,
+        audio: flattened.fieldErrors.audioDurationSec,
       },
+    };
+  }
+
+  let validatedAudio: ValidatedAudioUpload | null = null;
+  const audioEntry = formData.get("audio");
+
+  if (
+    audioEntry instanceof File &&
+    (audioEntry.size > 0 || audioEntry.name !== "")
+  ) {
+    const normalizedMime = normalizeAudioMime(audioEntry.type);
+    const audioValidation = postAudioFileSchema.safeParse({
+      size: audioEntry.size,
+      mime: normalizedMime,
+    });
+
+    if (!audioValidation.success) {
+      const firstAudioIssue =
+        audioValidation.error.issues[0]?.message ??
+        "El audio adjunto no es válido.";
+      return {
+        error: firstAudioIssue,
+        fieldErrors: {
+          audio: [firstAudioIssue],
+        },
+      };
+    }
+
+    if (typeof parsed.data.audioDurationSec !== "number") {
+      const msg = "Indicá la duración del audio (1 a 20 segundos).";
+      return {
+        error: msg,
+        fieldErrors: {
+          audio: [msg],
+        },
+      };
+    }
+
+    validatedAudio = {
+      file: audioEntry,
+      mime: audioValidation.data.mime,
+      ext: ALLOWED_AUDIO_MIME_TO_EXT[audioValidation.data.mime],
+      durationSec: parsed.data.audioDurationSec,
     };
   }
 
@@ -77,6 +139,52 @@ export async function createPost(
     };
   }
 
+  let uploadedAudioPath: string | null = null;
+  let audioUrl: string | null = null;
+  let audioDurationSec: number | null = null;
+
+  if (validatedAudio) {
+    const audioPath = `${user.id}/${Date.now()}-${crypto.randomUUID()}.${validatedAudio.ext}`;
+    const audioBuffer = Buffer.from(await validatedAudio.file.arrayBuffer());
+
+    const { error: uploadError } = await supabase.storage
+      .from(POST_AUDIO_BUCKET)
+      .upload(audioPath, audioBuffer, {
+        contentType: validatedAudio.mime,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      console.error("Error uploading post audio:", uploadError);
+      return {
+        error: `No pudimos subir el audio. Verificá el bucket "${POST_AUDIO_BUCKET}" en Supabase Storage.`,
+      };
+    }
+
+    const { data: urlData } = supabase.storage
+      .from(POST_AUDIO_BUCKET)
+      .getPublicUrl(audioPath);
+
+    if (!isSafeHttpUrl(urlData.publicUrl)) {
+      const { error: cleanupInvalidUrlError } = await supabase.storage
+        .from(POST_AUDIO_BUCKET)
+        .remove([audioPath]);
+      if (cleanupInvalidUrlError) {
+        console.error(
+          "Error cleaning up audio with invalid URL:",
+          cleanupInvalidUrlError,
+        );
+      }
+      return {
+        error: "La URL pública devuelta para el audio no es válida.",
+      };
+    }
+
+    uploadedAudioPath = audioPath;
+    audioUrl = urlData.publicUrl;
+    audioDurationSec = validatedAudio.durationSec;
+  }
+
   // Preview de clips de Twitch (fail-soft: si falla, el post se crea igual).
   let mediaThumbnailUrl: string | null = null;
   if (parsed.data.mediaUrl) {
@@ -98,6 +206,8 @@ export async function createPost(
           category: parsed.data.category,
           mediaUrl: parsed.data.mediaUrl ?? null,
           mediaThumbnailUrl,
+          audioUrl,
+          audioDurationSec,
         },
         select: { id: true },
       });
@@ -114,6 +224,17 @@ export async function createPost(
     });
   } catch (error) {
     console.error("Error creating post:", error);
+    if (uploadedAudioPath) {
+      const { error: cleanupError } = await supabase.storage
+        .from(POST_AUDIO_BUCKET)
+        .remove([uploadedAudioPath]);
+      if (cleanupError) {
+        console.error(
+          "Error rolling back post-audio object after Prisma failure:",
+          cleanupError,
+        );
+      }
+    }
     return {
       error: "No pudimos publicar tu post. Intentá de nuevo.",
     };

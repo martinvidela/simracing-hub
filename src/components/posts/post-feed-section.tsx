@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { DeletePostButton } from "@/components/posts/delete-post-button";
 import { MediaPreview } from "@/components/posts/media-preview";
 import { PollCard } from "@/components/posts/poll-card";
+import { PostAudioPlayer } from "@/components/posts/post-audio-player";
 import { VoteControls } from "@/components/posts/vote-controls";
 import { ReportPostButton } from "@/components/reports/report-post-button";
 import { prisma } from "@/lib/prisma";
@@ -245,6 +246,11 @@ export async function PostFeedSection({
                     />
                   </div>
                 )}
+
+                <PostAudioPlayer
+                  audioUrl={post.audioUrl}
+                  audioDurationSec={post.audioDurationSec}
+                />
 
                 {post.poll && (
                   <PollCard

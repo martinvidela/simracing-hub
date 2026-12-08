@@ -99,6 +99,8 @@ export async function getFeedPosts(
       category: true,
       mediaUrl: true,
       mediaThumbnailUrl: true,
+      audioUrl: true,
+      audioDurationSec: true,
       score: true,
       createdAt: true,
       author: {
@@ -202,6 +204,8 @@ export async function getPostDetail(id: string, currentUserId?: string) {
           category: true,
           mediaUrl: true,
           mediaThumbnailUrl: true,
+          audioUrl: true,
+          audioDurationSec: true,
           score: true,
           createdAt: true,
           author: {
@@ -310,6 +314,8 @@ export async function getPostDetail(id: string, currentUserId?: string) {
     category: post.category,
     mediaUrl: post.mediaUrl,
     mediaThumbnailUrl: post.mediaThumbnailUrl,
+    audioUrl: post.audioUrl,
+    audioDurationSec: post.audioDurationSec,
     score: post.score,
     createdAt: post.createdAt,
     author: post.author,
