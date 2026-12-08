@@ -110,18 +110,18 @@ export function VoteControls({
 
   return (
     <div className="flex flex-col items-start gap-2">
-      <div className="inline-flex items-center gap-3">
-        <div className="inline-flex items-center gap-0.5 rounded-xl border border-line bg-surface-2 p-1">
+      <div className="inline-flex items-center gap-1.5">
+        <div className="inline-flex items-center gap-0.5">
           <button
             type="button"
             onClick={() => handleVote(1)}
             disabled={isPending}
             aria-pressed={isUpActive}
             aria-label="Voto positivo"
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-md transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 ${
               isUpActive
-                ? "bg-accent text-on-accent"
-                : "bg-surface-2 text-muted hover:bg-surface-2 hover:text-fg"
+                ? "bg-accent-soft text-accent"
+                : "text-muted hover:bg-surface-2/60 hover:text-fg"
             }`}
           >
             <span
@@ -137,16 +137,23 @@ export function VoteControls({
             </span>
           </button>
 
+          <span
+            aria-label="Puntaje neto del post"
+            className="min-w-6 text-center font-mono text-xs font-bold tabular-nums text-fg"
+          >
+            {optimisticState.score}
+          </span>
+
           <button
             type="button"
             onClick={() => handleVote(-1)}
             disabled={isPending}
             aria-pressed={isDownActive}
             aria-label="Voto negativo"
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-fg disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-md transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 ${
               isDownActive
-                ? "bg-fg text-bg"
-                : "bg-surface-2 text-muted hover:bg-surface-2 hover:text-fg"
+                ? "bg-surface-2 text-fg"
+                : "text-muted hover:bg-surface-2/60 hover:text-fg"
             }`}
           >
             <span
@@ -162,13 +169,6 @@ export function VoteControls({
             </span>
           </button>
         </div>
-
-        <span
-          aria-label="Puntaje neto del post"
-          className="min-w-8 font-mono text-sm font-bold tabular-nums text-fg"
-        >
-          {optimisticState.score}
-        </span>
       </div>
 
       {showAuthNotice && (

@@ -111,8 +111,8 @@ export default function PlayPage({
   searchParams: Promise<{ sala?: string | string[] }>;
 }) {
   return (
-    <main className="flex flex-1 flex-col items-center gap-5 px-4 py-8">
-      <header className="w-full max-w-4xl space-y-1">
+    <main className="flex flex-1 flex-col items-center gap-5 px-3 py-6 sm:px-4 sm:py-8">
+      <header className="animate-enter w-full max-w-4xl min-w-0 space-y-1">
         <h1 className="text-2xl font-extrabold tracking-tight text-fg sm:text-3xl">
           Jugá con amigos
         </h1>
@@ -123,7 +123,7 @@ export default function PlayPage({
         </p>
       </header>
 
-      <div className="w-full max-w-4xl">
+      <div className="w-full max-w-4xl min-w-0">
         <Suspense fallback={<PlayFallback />}>
           <PlayContent searchParamsPromise={searchParams} />
         </Suspense>

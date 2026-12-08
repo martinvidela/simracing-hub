@@ -10,6 +10,13 @@ const profileSelect = {
   bio: true,
   role: true,
   createdAt: true,
+  _count: {
+    select: {
+      posts: true,
+      comments: true,
+      wallComments: true,
+    },
+  },
   streamStatus: {
     select: {
       isLive: true,
@@ -51,7 +58,7 @@ export async function getPublicProfileByUsername(rawUsername: string) {
     prisma.post.findMany({
       where: { authorId: profile.id },
       orderBy: { createdAt: "desc" },
-      take: 5,
+      take: 15,
       select: {
         id: true,
         title: true,
@@ -66,7 +73,7 @@ export async function getPublicProfileByUsername(rawUsername: string) {
     prisma.comment.findMany({
       where: { authorId: profile.id },
       orderBy: { createdAt: "desc" },
-      take: 5,
+      take: 15,
       select: {
         id: true,
         content: true,

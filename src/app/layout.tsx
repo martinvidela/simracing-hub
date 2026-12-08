@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
 import { SimuHubLogo } from "@/components/brand/simuhub-logo";
 import { NavAuth } from "@/components/nav/nav-auth";
+import { DesktopNavLinks } from "@/components/nav/primary-nav";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import "./globals.css";
 
@@ -19,7 +20,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "SimuHub | Telemetría de Comunidad",
-  description: "SimuHub: comunidad de simracing con clips, setups y radar en vivo.",
+  description:
+    "SimuHub: comunidad de simracing con clips, setups y radar en vivo.",
 };
 
 // Se ejecuta antes del primer paint para evitar el "flash" de tema incorrecto.
@@ -33,56 +35,50 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-bg text-fg selection:bg-accent selection:text-on-accent">
+      <body className="flex min-h-full flex-col bg-bg text-fg selection:bg-accent selection:text-on-accent">
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
 
-        <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-md">
+        <header className="sticky top-0 z-40 border-b border-line bg-bg/90 backdrop-blur-md">
           <nav
             aria-label="Navegación principal"
-            className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4"
+            className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-2 px-3 sm:h-14 sm:px-4"
           >
-            <div className="flex items-center gap-5">
+            <div className="flex min-w-0 shrink-0 items-center gap-4">
               <Link
                 href="/"
-                className="flex items-center gap-2 text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg text-fg transition-[transform,opacity] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:gap-2"
               >
-                <SimuHubLogo size={28} className="shrink-0 text-fg" />
-                <span className="text-lg font-bold tracking-tight text-fg">
+                <SimuHubLogo
+                  size={24}
+                  className="shrink-0 text-fg sm:h-7 sm:w-7"
+                />
+                <span className="shrink-0 text-base font-bold tracking-tight text-fg sm:text-lg">
                   Simu<span className="text-accent">Hub</span>
                 </span>
               </Link>
 
-              <Link
-                href="/twitch"
-                className="font-mono text-xs font-semibold uppercase tracking-wider text-muted transition hover:text-fg"
+              <Suspense
+                fallback={
+                  <div
+                    className="hidden h-9 w-56 md:block"
+                    aria-hidden="true"
+                  />
+                }
               >
-                Twitch
-              </Link>
-
-              <Link
-                href="/comisarios"
-                className="font-mono text-xs font-semibold uppercase tracking-wider text-muted transition hover:text-fg"
-              >
-                Comisarios
-              </Link>
-
-              <Link
-                href="/news"
-                className="font-mono text-xs font-semibold uppercase tracking-wider text-muted transition hover:text-fg"
-              >
-                News
-              </Link>
-              <Link
-                href="/play"
-                className="font-mono text-xs font-semibold uppercase tracking-wider text-muted transition hover:text-fg"
-              >
-                Jugar
-              </Link>
+                <DesktopNavLinks />
+              </Suspense>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-1 sm:gap-2">
               <ThemeToggle />
-              <Suspense fallback={<div className="h-8 w-24" aria-hidden="true" />}>
+              <Suspense
+                fallback={
+                  <div
+                    className="h-11 w-24 shrink-0 sm:h-9 sm:w-28"
+                    aria-hidden="true"
+                  />
+                }
+              >
                 <NavAuth />
               </Suspense>
             </div>

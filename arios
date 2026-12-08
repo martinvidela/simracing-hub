@@ -1,0 +1,21 @@
+ src/app/globals.css                                | 128 [32m++++++[m[31m-[m
+ src/app/layout.tsx                                 |  66 [32m++[m[31m--[m
+ src/app/page.tsx                                   |  54 [32m+[m[31m--[m
+ src/app/play/page.tsx                              |   6 [32m+[m[31m-[m
+ src/app/u/[username]/page.tsx                      | 351 [32m+++++++[m[31m-----------[m
+ src/components/nav/nav-auth.tsx                    |  45 [32m++[m[31m-[m
+ src/components/play/leaderboards.tsx               |  10 [32m+[m[31m-[m
+ src/components/play/play-room.tsx                  | 410 [32m+++++++++++++++[m[31m------[m
+ src/components/posts/create-post-form.tsx          |  16 [32m+[m[31m-[m
+ src/components/posts/delete-post-button.tsx        |   8 [32m+[m[31m-[m
+ src/components/posts/media-preview.tsx             |  10 [32m+[m[31m-[m
+ src/components/posts/poll-card.tsx                 |  62 [32m+[m[31m---[m
+ src/components/posts/post-feed-section.tsx         | 206 [32m++++++[m[31m-----[m
+ src/components/posts/vote-controls.tsx             |  30 [32m+[m[31m-[m
+ src/components/profile/profile-appearance-form.tsx | 223 [32m++++++[m[31m-----[m
+ src/components/profile/profile-wall.tsx            |  89 [32m++[m[31m---[m
+ src/components/reports/report-post-button.tsx      | 267 [32m+++++++[m[31m-------[m
+ src/components/theme/theme-toggle.tsx              |   2 [32m+[m[31m-[m
+ src/lib/queries/profile.ts                         |  11 [32m+[m[31m-[m
+ src/types/minigame.ts                              |   2 [32m+[m
+ 20 files changed, 1097 insertions(+), 899 deletions(-)

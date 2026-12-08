@@ -7,7 +7,7 @@ type MediaPreviewProps = {
 };
 
 const externalLinkClass =
-  "inline-flex items-center gap-1.5 rounded-lg border border-accent/50 bg-surface-2 px-3 py-1.5 font-mono text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent hover:text-on-accent";
+  "inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0";
 
 export function MediaPreview({
   mediaUrl,
@@ -46,11 +46,11 @@ export function MediaPreview({
         alt=""
         loading="lazy"
         referrerPolicy="no-referrer"
-        className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
       />
 
-      <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition group-hover:bg-black/10">
-        <span className="flex h-12 w-12 items-center justify-center rounded-full border border-white/40 bg-black/60 text-white backdrop-blur-sm transition group-hover:border-accent group-hover:bg-accent">
+      <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition-[background-color] duration-150 group-hover:bg-black/10">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full border border-white/40 bg-black/65 text-white backdrop-blur-sm transition-[border-color,background-color,transform] duration-150 group-hover:border-accent group-hover:bg-accent group-active:scale-[0.98]">
           <svg
             viewBox="0 0 24 24"
             width="20"
@@ -64,7 +64,7 @@ export function MediaPreview({
         </span>
       </span>
 
-      <span className="absolute bottom-2 left-2 rounded-md border border-accent/60 bg-black/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+      <span className="absolute bottom-2 left-2 rounded-md border border-white/25 bg-black/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
         Ver clip en Twitch
       </span>
     </a>

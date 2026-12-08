@@ -59,9 +59,9 @@ function PilotCell({
       )}
       <Link
         href={`/u/${encodeURIComponent(username)}`}
-        className="truncate text-sm font-medium text-fg transition hover:text-accent"
+        className="inline-flex min-h-[44px] min-w-0 items-center truncate text-sm font-medium text-fg transition-[opacity] duration-150 hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
       >
-        @{username}
+        <span className="truncate">@{username}</span>
       </Link>
     </div>
   );
@@ -71,7 +71,7 @@ function GameLeaderboardCard({ board }: { board: GameLeaderboardData }) {
   const copy = GAME_COPY[board.game];
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 shadow-glow sm:p-5">
+    <section className="ui-card min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-glow sm:p-5">
       <div className="border-b border-line pb-3">
         <h3 className="text-base font-bold tracking-tight text-fg">
           {copy.title}
@@ -155,8 +155,8 @@ function GameLeaderboardCard({ board }: { board: GameLeaderboardData }) {
 
 export function PlayLeaderboards({ data }: PlayLeaderboardsProps) {
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <section className="animate-enter min-w-0 space-y-3">
+      <div className="flex flex-col items-start justify-between gap-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-2">
         <h2 className="text-lg font-bold tracking-tight text-fg">
           Rankings
         </h2>

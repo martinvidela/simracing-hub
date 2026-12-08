@@ -47,7 +47,7 @@ function DeleteWallCommentButton({ commentId }: { commentId: string }) {
     startTransition(async () => {
       const result = await deleteProfileComment(commentId);
       if (!result.ok) {
-        setErrorMessage(result.error ?? "No se pudo borrar el comentario.");
+        setErrorMessage(result.error ?? "No se pudo borrar el mensaje.");
       }
     });
   }
@@ -58,7 +58,7 @@ function DeleteWallCommentButton({ commentId }: { commentId: string }) {
         type="button"
         onClick={handleDelete}
         disabled={isPending}
-        className="rounded-lg border border-line bg-surface px-2 py-0.5 font-mono text-[11px] text-muted transition hover:border-danger/60 hover:text-danger disabled:opacity-60"
+        className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border border-line bg-surface px-3 py-1 font-mono text-[11px] text-muted transition-[transform,opacity,border-color] duration-150 hover:border-danger/60 hover:text-danger active:scale-[0.98] disabled:opacity-60 sm:min-h-0 sm:rounded-lg sm:px-2 sm:py-0.5"
       >
         {isPending ? "..." : "Borrar"}
       </button>
@@ -83,42 +83,28 @@ export function ProfileWall({
   );
 
   return (
-    <section
-      aria-label="Muro de firmas"
-      className="rounded-2xl border border-line bg-surface p-6 shadow-glow"
-    >
-      <div className="flex items-center justify-between gap-3 border-b border-line pb-4">
-        <div>
-          <p className="font-mono text-xs uppercase tracking-widest text-accent">
-            Paddock Wall // Firmas
-          </p>
-          <h2 className="mt-1 text-xl font-bold text-fg">
-            Muro del piloto ({comments.length})
-          </h2>
-        </div>
-      </div>
-
-      <div className="mt-5">
+    <div className="min-w-0">
+      <div className="border-b border-line py-4">
         {!currentUserId ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted">
-              Iniciá sesión para dejar una firma en este muro.
+              Iniciá sesión para escribirle en el muro.
             </p>
             <Link
               href="/login"
-              className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent/85"
+              className="inline-flex min-h-[44px] items-center rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] sm:min-h-0"
             >
               Iniciar sesión
             </Link>
           </div>
         ) : !viewerHasProfile ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted">
-              Completá tu perfil de piloto para firmar muros.
+              Completá tu perfil para escribir en muros.
             </p>
             <Link
               href="/onboarding"
-              className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent/85"
+              className="inline-flex min-h-[44px] items-center rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] sm:min-h-0"
             >
               Completar perfil
             </Link>
@@ -127,7 +113,7 @@ export function ProfileWall({
           <form
             key={state.resetToken ?? "initial"}
             action={formAction}
-            className="space-y-3"
+            className="space-y-2.5"
           >
             <input type="hidden" name="profileId" value={profileId} />
             <textarea
@@ -136,8 +122,8 @@ export function ProfileWall({
               required
               minLength={1}
               maxLength={400}
-              placeholder="Dejá una firma, felicitación o desafío en pista..."
-              className="w-full resize-y rounded-xl border border-line bg-bg px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+              placeholder="Tirale algo en el muro..."
+              className="w-full resize-y rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
             />
 
             {state.fieldErrors?.body?.[0] && (
@@ -145,30 +131,24 @@ export function ProfileWall({
             )}
 
             {state.error && !state.fieldErrors?.body?.[0] && (
-              <div
-                role="alert"
-                className="rounded-xl border border-danger/50 bg-danger/10 px-3.5 py-2.5 text-xs text-danger"
-              >
+              <p role="alert" className="text-xs text-danger">
                 {state.error}
-              </div>
+              </p>
             )}
 
             {state.successMessage && !state.error && (
-              <div
-                role="status"
-                className="rounded-xl border border-accent bg-accent-soft px-3.5 py-2 text-xs text-fg"
-              >
+              <p role="status" className="text-xs text-live">
                 {state.successMessage}
-              </div>
+              </p>
             )}
 
             <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={isPending}
-                className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent/85 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
               >
-                {isPending ? "Firmando..." : "Firmar muro"}
+                {isPending ? "Enviando..." : "Publicar en muro"}
               </button>
             </div>
           </form>
@@ -176,13 +156,13 @@ export function ProfileWall({
       </div>
 
       {comments.length === 0 ? (
-        <div className="mt-5 rounded-xl border border-line bg-surface-2 p-6 text-center">
-          <p className="font-mono text-sm text-muted">
-            Este muro todavía no tiene firmas.
+        <div className="border-b border-line py-8 text-center">
+          <p className="text-sm text-muted">
+            Todavía nadie escribió en este muro.
           </p>
         </div>
       ) : (
-        <ul className="mt-5 space-y-3">
+        <ul>
           {comments.map((comment) => {
             const safeAvatarUrl = isSafeHttpUrl(comment.author.avatarUrl)
               ? comment.author.avatarUrl
@@ -195,12 +175,9 @@ export function ProfileWall({
             );
 
             return (
-              <li
-                key={comment.id}
-                className="rounded-xl border border-line bg-surface-2 p-4"
-              >
+              <li key={comment.id} className="min-w-0 border-b border-line py-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     {safeAvatarUrl ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
@@ -208,32 +185,32 @@ export function ProfileWall({
                         alt={comment.author.username}
                         loading="lazy"
                         referrerPolicy="no-referrer"
-                        className="h-7 w-7 shrink-0 rounded-full border border-accent/60 object-cover"
+                        className="h-7 w-7 shrink-0 rounded-full border border-line object-cover"
                       />
                     ) : (
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-accent/60 bg-surface font-mono text-[11px] font-bold text-fg">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 font-mono text-[11px] font-bold text-fg">
                         {initial}
                       </div>
                     )}
 
                     <Link
                       href={`/u/${comment.author.username}`}
-                      className="text-sm font-semibold text-fg transition hover:text-accent"
+                      className="min-w-0 truncate text-sm font-semibold text-fg transition-[opacity] duration-150 hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
                       @{comment.author.username}
                     </Link>
 
                     {comment.author.iracingName && (
-                      <span className="font-mono text-[11px] text-muted">
+                      <span className="truncate text-xs text-muted">
                         {comment.author.iracingName}
                       </span>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex shrink-0 items-center gap-2.5">
                     <time
                       dateTime={new Date(comment.createdAt).toISOString()}
-                      className="font-mono text-[11px] text-muted"
+                      className="font-mono text-xs tabular-nums text-muted"
                     >
                       {wallDateFormatter.format(new Date(comment.createdAt))}
                     </time>
@@ -243,7 +220,7 @@ export function ProfileWall({
                   </div>
                 </div>
 
-                <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-fg">
+                <p className="mt-2 min-w-0 whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-fg">
                   {comment.body}
                 </p>
               </li>
@@ -251,6 +228,6 @@ export function ProfileWall({
           })}
         </ul>
       )}
-    </section>
+    </div>
   );
 }

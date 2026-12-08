@@ -12,7 +12,11 @@ import {
 } from "react";
 import { recordMinigameScore } from "@/actions/minigame";
 import { createClient } from "@/lib/supabase/client";
-import type { MinigameKind, PersonalBest24h } from "@/types/minigame";
+import type {
+  MinigameKind,
+  PersonalBest24h,
+  RoomGameMode,
+} from "@/types/minigame";
 
 interface PlayRoomProps {
   initialRoomCode: string;
@@ -24,6 +28,11 @@ interface PlayRoomProps {
 }
 
 type RoundPhase = "LOBBY" | "PLAYING" | "CLOSING" | "RESULTS";
+
+type RoomModePayload = {
+  mode: RoomGameMode;
+  updatedBy: string;
+};
 
 type PresenceMeta = {
   presenceKey: string;
@@ -123,6 +132,29 @@ const FRENO_GRACE_AFTER_TARGET_MS = 6500;
 const MULTIPLAYER_FIRST_VALID_CLOSE_MS = 5000;
 const CLOSING_PHASE_DURATION_MS = 700;
 
+const GAME_BAR_INFO: Record<
+  MinigameKind,
+  { title: string; helpLine: string }
+> = {
+  SEMAFORO: {
+    title: "Largada de Semáforo",
+    helpLine: "Esperá que se apaguen las 5 luces.",
+  },
+  FRENO: {
+    title: "Clavá el Freno",
+    helpLine: "Frená lo más cerca posible del tiempo objetivo.",
+  },
+};
+
+const ROOM_MODE_OPTIONS: ReadonlyArray<{
+  mode: RoomGameMode;
+  label: string;
+}> = [
+  { mode: "SEMAFORO", label: "Largada de Semáforo" },
+  { mode: "FRENO", label: "Clavá el Freno" },
+  { mode: "ALEATORIO", label: "Mezclado" },
+];
+
 const subscribeNoop = () => () => {};
 
 function randomIntInclusive(min: number, max: number): number {
@@ -190,6 +222,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isMinigameKind(value: unknown): value is MinigameKind {
   return value === "SEMAFORO" || value === "FRENO";
+}
+
+function isRoomGameMode(value: unknown): value is RoomGameMode {
+  return value === "SEMAFORO" || value === "FRENO" || value === "ALEATORIO";
+}
+
+function isRoomModePayload(value: unknown): value is RoomModePayload {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return isRoomGameMode(value.mode) && typeof value.updatedBy === "string";
+}
+
+function resolveGameFromMode(mode: RoomGameMode): MinigameKind {
+  if (mode === "SEMAFORO") {
+    return "SEMAFORO";
+  }
+  if (mode === "FRENO") {
+    return "FRENO";
+  }
+  return Math.random() < 0.5 ? "SEMAFORO" : "FRENO";
 }
 
 function isRoundStartPayload(value: unknown): value is RoundStartPayload {
@@ -281,6 +334,47 @@ function formatPlayerLabel(player: {
   return player.isGuest ? player.displayName : `@${player.displayName}`;
 }
 
+function RoomModeSelector({
+  roomMode,
+  compact = false,
+  ariaLabel,
+  onSelect,
+}: {
+  roomMode: RoomGameMode;
+  compact?: boolean;
+  ariaLabel: string;
+  onSelect: (
+    event: React.MouseEvent<HTMLButtonElement>,
+    mode: RoomGameMode
+  ) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label={ariaLabel}>
+      {ROOM_MODE_OPTIONS.map((option) => {
+        const selected = roomMode === option.mode;
+        return (
+          <button
+            key={option.mode}
+            type="button"
+            aria-pressed={selected}
+            onKeyDown={preventSpaceOnButton}
+            onClick={(event) => onSelect(event, option.mode)}
+            className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border font-mono text-xs font-semibold transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 ${
+              compact ? "px-3 py-1.5" : "px-3.5 py-2"
+            } ${
+              selected
+                ? "border-accent bg-accent-soft text-fg"
+                : "border-line bg-surface-2 text-muted hover:bg-surface hover:text-fg"
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function compareRoundResultsForTable(
   a: RoundResultPayload,
   b: RoundResultPayload
@@ -353,6 +447,7 @@ export function PlayRoom({
     "connecting" | "connected" | "error"
   >("connecting");
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
+  const [roomMode, setRoomMode] = useState<RoomGameMode>("SEMAFORO");
 
   const [roundPhase, setRoundPhase] = useState<RoundPhase>("LOBBY");
   const [activeRound, setActiveRound] = useState<ActiveRound | null>(null);
@@ -373,8 +468,10 @@ export function PlayRoom({
   const rafRef = useRef<number | null>(null);
 
   const roundPhaseRef = useRef<RoundPhase>("LOBBY");
+  const roomModeRef = useRef<RoomGameMode>("SEMAFORO");
   const activeRoundRef = useRef<ActiveRound | null>(null);
   const playersRef = useRef<RoomPlayer[]>([]);
+  const knownPeerKeysRef = useRef<Set<string>>(new Set());
   const resultsByKeyRef = useRef<Map<string, RoundResultPayload>>(new Map());
 
   const startedRoundIdsRef = useRef<Set<string>>(new Set());
@@ -382,6 +479,8 @@ export function PlayRoom({
   const savedRoundIdRef = useRef<string | null>(null);
   const savedRoundIdsRef = useRef<Set<string>>(new Set());
   const firstValidTimerScheduledRef = useRef(false);
+  const modeChangedInResultsRef = useRef(false);
+  const pinnedReplayGameRef = useRef<MinigameKind | null>(null);
 
   const localAttemptDoneRef = useRef(false);
   const lightsOutPerfRef = useRef<number | null>(null);
@@ -414,6 +513,11 @@ export function PlayRoom({
   const setPhaseSync = useCallback((nextPhase: RoundPhase) => {
     roundPhaseRef.current = nextPhase;
     setRoundPhase(nextPhase);
+  }, []);
+
+  const setRoomModeSync = useCallback((nextMode: RoomGameMode) => {
+    roomModeRef.current = nextMode;
+    setRoomMode(nextMode);
   }, []);
 
   const clearRoundTimers = useCallback(() => {
@@ -662,6 +766,7 @@ export function PlayRoom({
         soloBestComparison,
       });
 
+      modeChangedInResultsRef.current = false;
       setPhaseSync("RESULTS");
       void trackReadyState(false);
 
@@ -836,6 +941,8 @@ export function PlayRoom({
       lightsOutPerfRef.current = null;
       frenoStartPerfRef.current = null;
       autoStartLockedRef.current = false;
+      modeChangedInResultsRef.current = false;
+      pinnedReplayGameRef.current = null;
 
       roundBaselineBest24hRef.current = localBest24hRef.current[payload.game];
 
@@ -1139,11 +1246,15 @@ export function PlayRoom({
 
     clearAllTimers();
     roundPhaseRef.current = "LOBBY";
+    roomModeRef.current = "SEMAFORO";
     activeRoundRef.current = null;
+    knownPeerKeysRef.current = new Set();
     resultsByKeyRef.current = new Map();
     startedRoundIdsRef.current = new Set();
     closingRoundIdsRef.current = new Set();
     firstValidTimerScheduledRef.current = false;
+    modeChangedInResultsRef.current = false;
+    pinnedReplayGameRef.current = null;
     localAttemptDoneRef.current = false;
     lightsOutPerfRef.current = null;
     frenoStartPerfRef.current = null;
@@ -1163,8 +1274,33 @@ export function PlayRoom({
       }
       const rawState = channel.presenceState<PresenceMeta>();
       const parsed = parsePresencePlayers(rawState);
+      const prevKeys = knownPeerKeysRef.current;
+      const joinedOther = parsed.some(
+        (player) =>
+          player.presenceKey !== presenceKey &&
+          !prevKeys.has(player.presenceKey)
+      );
+      knownPeerKeysRef.current = new Set(
+        parsed.map((player) => player.presenceKey)
+      );
+
       playersRef.current = parsed;
       setPlayers(parsed);
+
+      if (
+        joinedOther &&
+        parsed[0]?.presenceKey === presenceKey &&
+        roomModeRef.current !== "SEMAFORO"
+      ) {
+        void channel.send({
+          type: "broadcast",
+          event: "room:mode",
+          payload: {
+            mode: roomModeRef.current,
+            updatedBy: presenceKey,
+          },
+        });
+      }
 
       const running = activeRoundRef.current;
       if (running && roundPhaseRef.current === "PLAYING") {
@@ -1176,6 +1312,16 @@ export function PlayRoom({
       .on("presence", { event: "sync" }, syncPlayers)
       .on("presence", { event: "join" }, syncPlayers)
       .on("presence", { event: "leave" }, syncPlayers)
+      .on<RoomModePayload>("broadcast", { event: "room:mode" }, (message) => {
+        if (disposed || !isRoomModePayload(message.payload)) {
+          return;
+        }
+        pinnedReplayGameRef.current = null;
+        if (roundPhaseRef.current === "RESULTS") {
+          modeChangedInResultsRef.current = true;
+        }
+        setRoomModeSync(message.payload.mode);
+      })
       .on<RoundStartPayload>(
         "broadcast",
         { event: "round:start" },
@@ -1236,14 +1382,16 @@ export function PlayRoom({
       clearAllTimers();
       channelRef.current = null;
       playersRef.current = [];
+      knownPeerKeysRef.current = new Set();
       void supabase.removeChannel(channel);
     };
-  }, [clearAllTimers, displayName, isGuest, presenceKey, roomCode]);
+  }, [clearAllTimers, displayName, isGuest, presenceKey, roomCode, setRoomModeSync]);
 
   const emitRoundStart = useCallback(
     async (options?: {
       forcedGame?: MinigameKind;
       allowFromResults?: boolean;
+      usePinnedReplay?: boolean;
     }) => {
       const channel = channelRef.current;
       if (!channel || !presenceKey || connectionState !== "connected") {
@@ -1258,8 +1406,11 @@ export function PlayRoom({
         return;
       }
 
+      const pinned = options?.usePinnedReplay
+        ? pinnedReplayGameRef.current
+        : null;
       const chosenGame: MinigameKind =
-        options?.forcedGame ?? (Math.random() < 0.5 ? "SEMAFORO" : "FRENO");
+        options?.forcedGame ?? pinned ?? resolveGameFromMode(roomModeRef.current);
 
       const currentPlayers = playersRef.current;
       const participantKeys =
@@ -1318,7 +1469,7 @@ export function PlayRoom({
     }
     autoStartLockedRef.current = true;
 
-    void emitRoundStart();
+    void emitRoundStart({ usePinnedReplay: true });
   }, [connectionState, emitRoundStart, players, presenceKey, roundPhase]);
 
   const myPlayer = presenceKey
@@ -1339,8 +1490,34 @@ export function PlayRoom({
     void trackReadyState(!myReady);
   };
 
+  const handleSelectRoomMode = (
+    event: React.MouseEvent<HTMLButtonElement>,
+    nextMode: RoomGameMode
+  ) => {
+    event.currentTarget.blur();
+    pinnedReplayGameRef.current = null;
+    if (roundPhaseRef.current === "RESULTS") {
+      modeChangedInResultsRef.current = true;
+    }
+    setRoomModeSync(nextMode);
+
+    const channel = channelRef.current;
+    if (channel && presenceKey && connectionState === "connected") {
+      void channel.send({
+        type: "broadcast",
+        event: "room:mode",
+        payload: {
+          mode: nextMode,
+          updatedBy: presenceKey,
+        },
+      });
+    }
+  };
+
   const handleReturnToLobby = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.currentTarget.blur();
+    pinnedReplayGameRef.current = null;
+    modeChangedInResultsRef.current = false;
     setRoundSummary(null);
     setSaveStatus({ state: "idle" });
     setPhaseSync("LOBBY");
@@ -1351,14 +1528,21 @@ export function PlayRoom({
     event: React.MouseEvent<HTMLButtonElement>
   ) => {
     event.currentTarget.blur();
+    const keepLastGame = !modeChangedInResultsRef.current;
+    const replayGame = keepLastGame ? (roundSummary?.game ?? null) : null;
+
     if (isMultiplayer) {
+      pinnedReplayGameRef.current = replayGame;
       setRoundSummary(null);
       setSaveStatus({ state: "idle" });
       setPhaseSync("LOBBY");
       void trackReadyState(true);
       return;
     }
-    void emitRoundStart({ allowFromResults: true });
+    void emitRoundStart({
+      allowFromResults: true,
+      forcedGame: replayGame ?? undefined,
+    });
   };
 
   const handleCopyRoomLink = async () => {
@@ -1403,16 +1587,23 @@ export function PlayRoom({
         )
       : [];
 
+  const activeBannerGame: MinigameKind | null =
+    roundPhase === "PLAYING" || roundPhase === "CLOSING"
+      ? (activeRound?.game ?? null)
+      : roundPhase === "RESULTS"
+        ? (roundSummary?.game ?? null)
+        : null;
+
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {/* Franja compacta de sala */}
-      <section className="rounded-2xl border border-line bg-surface px-4 py-3 shadow-glow">
+      <section className="animate-enter min-w-0 rounded-2xl border border-line bg-surface px-4 py-3 shadow-glow">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="font-mono text-xs font-semibold uppercase tracking-wider text-muted">
               Sala
             </span>
-            <span className="rounded-lg border border-accent/50 bg-accent-soft px-2.5 py-0.5 font-mono text-sm font-bold tracking-widest text-fg">
+            <span className="rounded-lg border border-line bg-surface-2 px-2.5 py-0.5 font-mono text-sm font-bold tracking-widest text-fg">
               {roomCode}
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] text-muted">
@@ -1433,18 +1624,18 @@ export function PlayRoom({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleCopyRoomLink}
-              className="cursor-pointer rounded-xl border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs font-semibold text-fg transition hover:border-accent"
+              className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
             >
               {copiedLink ? "¡Link copiado!" : "Copiar link"}
             </button>
             <button
               type="button"
               onClick={handleNewRoom}
-              className="cursor-pointer rounded-xl border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs font-semibold text-fg transition hover:border-accent"
+              className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
             >
               Nueva sala
             </button>
@@ -1462,11 +1653,11 @@ export function PlayRoom({
                 maxLength={6}
                 placeholder="Sala"
                 aria-label="Código de sala"
-                className="w-20 rounded-xl border border-line bg-bg px-2.5 py-1.5 font-mono text-xs uppercase text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+                className="min-h-[44px] w-20 rounded-xl border border-line bg-bg px-2.5 py-1.5 font-mono text-xs uppercase text-fg placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:min-h-0"
               />
               <button
                 type="submit"
-                className="cursor-pointer rounded-xl bg-accent px-3 py-1.5 font-mono text-xs font-semibold text-on-accent transition hover:bg-accent/85"
+                className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl bg-accent px-3 py-1.5 font-mono text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:min-w-0"
               >
                 Ir
               </button>
@@ -1480,7 +1671,7 @@ export function PlayRoom({
 
         {!isAuthenticated && (
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-xs">
-            <span className="text-muted">
+            <span className="min-w-0 break-words text-muted">
               Jugás como{" "}
               <span className="font-mono font-semibold text-fg">
                 {displayName ?? "invitado"}
@@ -1489,7 +1680,7 @@ export function PlayRoom({
             </span>
             <Link
               href="/login"
-              className="font-mono font-semibold text-accent hover:underline"
+              className="inline-flex min-h-[44px] items-center font-mono font-semibold text-accent underline underline-offset-2 transition-[opacity] duration-150 hover:opacity-85 sm:min-h-0"
             >
               Iniciar sesión →
             </Link>
@@ -1499,19 +1690,50 @@ export function PlayRoom({
 
       {/* Grilla principal: área de juego + lista de jugadores */}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-glow">
+        <section className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-glow sm:p-5">
+          {activeBannerGame && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-2 px-4 py-2.5">
+              <div>
+                <p className="text-sm font-bold text-fg">
+                  {GAME_BAR_INFO[activeBannerGame].title}
+                </p>
+                <p className="text-xs text-muted">
+                  {GAME_BAR_INFO[activeBannerGame].helpLine}
+                </p>
+              </div>
+              {roundPhase === "PLAYING" && !activeRound?.joinedMidRound && (
+                <span className="rounded-lg border border-line bg-surface px-2.5 py-1 font-mono text-xs text-muted">
+                  Clic o Espacio
+                </span>
+              )}
+              {roundPhase === "RESULTS" &&
+                activeBannerGame === "FRENO" &&
+                roundSummary && (
+                  <span className="font-mono text-xs font-semibold tabular-nums text-muted">
+                    Objetivo: {roundSummary.targetMs} ms
+                  </span>
+                )}
+            </div>
+          )}
+
           {roundPhase === "LOBBY" && (
             <div className="space-y-4">
               <div className="space-y-1">
                 <h2 className="text-lg font-bold tracking-tight text-fg">
-                  Elegí cómo arrancar
+                  Elegí el minijuego
                 </h2>
                 <p className="text-sm text-muted">
                   {isMultiplayer
-                    ? `Tocá Listo (${readyCount}/${players.length}) y cuando estén todos sale un minijuego al azar.`
-                    : "Estás solo acá. Probá directo o pasá el link de la sala."}
+                    ? `Modo sincronizado para toda la sala. Tocá Listo (${readyCount}/${players.length}) cuando estén.`
+                    : "Elegí qué jugar acá o pasá el link de la sala."}
                 </p>
               </div>
+
+              <RoomModeSelector
+                roomMode={roomMode}
+                ariaLabel="Modo de juego de la sala"
+                onSelect={handleSelectRoomMode}
+              />
 
               <div className="flex flex-wrap items-center gap-2.5">
                 {isMultiplayer ? (
@@ -1521,7 +1743,7 @@ export function PlayRoom({
                       disabled={connectionState !== "connected"}
                       onKeyDown={preventSpaceOnButton}
                       onClick={handleToggleReady}
-                      className={`cursor-pointer rounded-xl px-5 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                      className={`min-h-[44px] cursor-pointer rounded-xl px-5 py-2.5 text-sm font-bold transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 ${
                         myReady
                           ? "border border-live bg-live/15 text-live hover:bg-live/20"
                           : "bg-accent text-on-accent hover:bg-accent/85"
@@ -1535,69 +1757,40 @@ export function PlayRoom({
                       onKeyDown={preventSpaceOnButton}
                       onClick={(event) => {
                         event.currentTarget.blur();
+                        pinnedReplayGameRef.current = null;
                         void emitRoundStart();
                       }}
-                      className="cursor-pointer rounded-xl border border-line bg-surface-2 px-4 py-2.5 font-mono text-xs font-semibold text-fg transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
+                      className="min-h-[44px] cursor-pointer rounded-xl border border-line bg-surface-2 px-4 py-2.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Largar igual
                     </button>
                   </>
                 ) : (
-                  <>
-                    <button
-                      type="button"
-                      disabled={connectionState !== "connected"}
-                      onKeyDown={preventSpaceOnButton}
-                      onClick={(event) => {
-                        event.currentTarget.blur();
-                        void emitRoundStart();
-                      }}
-                      className="cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-on-accent transition hover:bg-accent/85 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Arrancar ronda al azar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={connectionState !== "connected"}
-                      onKeyDown={preventSpaceOnButton}
-                      onClick={(event) => {
-                        event.currentTarget.blur();
-                        void emitRoundStart({ forcedGame: "SEMAFORO" });
-                      }}
-                      className="cursor-pointer rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 font-mono text-xs font-semibold text-fg transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Largada de Semáforo
-                    </button>
-                    <button
-                      type="button"
-                      disabled={connectionState !== "connected"}
-                      onKeyDown={preventSpaceOnButton}
-                      onClick={(event) => {
-                        event.currentTarget.blur();
-                        void emitRoundStart({ forcedGame: "FRENO" });
-                      }}
-                      className="cursor-pointer rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 font-mono text-xs font-semibold text-fg transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Clavá el Freno
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    disabled={connectionState !== "connected"}
+                    onKeyDown={preventSpaceOnButton}
+                    onClick={(event) => {
+                      event.currentTarget.blur();
+                      pinnedReplayGameRef.current = null;
+                      void emitRoundStart();
+                    }}
+                    className="min-h-[44px] w-full cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                  >
+                    Arrancar ronda
+                  </button>
                 )}
               </div>
             </div>
           )}
 
           {roundPhase === "PLAYING" && activeRound && (
-            <div className="flex min-h-[280px] flex-col justify-center gap-5">
+            <div className="flex min-h-[240px] flex-col justify-center gap-5">
               {activeRound.joinedMidRound ? (
                 <div className="space-y-2 text-center">
                   <span className="inline-block rounded-lg border border-accent/40 bg-accent-soft px-3 py-1 font-mono text-xs font-semibold text-fg">
                     Ronda en curso
                   </span>
-                  <h2 className="text-xl font-bold text-fg">
-                    {activeRound.game === "SEMAFORO"
-                      ? "Largada de Semáforo"
-                      : "Clavá el Freno"}
-                  </h2>
                   <p className="mx-auto max-w-md text-sm text-muted">
                     Ya habían arrancado cuando entraste. Apenas cierre esta
                     pasada te sumás a la que viene.
@@ -1605,16 +1798,13 @@ export function PlayRoom({
                 </div>
               ) : activeRound.game === "SEMAFORO" ? (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-lg font-bold text-fg">
-                      Largada de Semáforo
-                    </h2>
-                    <span className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 font-mono text-xs text-muted">
-                      Clic o Espacio
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-center gap-3 rounded-2xl border border-line bg-surface-2 py-6 sm:gap-5">
+                  <div
+                    className={`flex items-center justify-center gap-2.5 rounded-2xl border py-6 transition-[border-color,background-color] duration-150 sm:gap-5 ${
+                      semaforoStage === "go"
+                        ? "animate-lights-go border-live bg-live/10"
+                        : "border-line bg-surface-2"
+                    }`}
+                  >
                     {Array.from(
                       { length: SEMAFORO_LIGHTS_COUNT },
                       (_, index) => index + 1
@@ -1622,10 +1812,10 @@ export function PlayRoom({
                       const isLit = lightNumber <= semaforoLightsLit;
                       return (
                         <div
-                          key={lightNumber}
-                          className={`h-11 w-11 rounded-full border-2 transition-all duration-75 sm:h-13 sm:w-13 ${
+                          key={`${lightNumber}-${isLit ? "on" : "off"}`}
+                          className={`h-11 w-11 rounded-full border-2 transition-[border-color,background-color,box-shadow] duration-150 sm:h-13 sm:w-13 ${
                             isLit
-                              ? "border-danger bg-danger shadow-[0_0_24px_var(--danger)]"
+                              ? "animate-light-ignite border-danger bg-danger shadow-[0_0_24px_var(--danger)]"
                               : "border-line bg-bg"
                           }`}
                         />
@@ -1646,14 +1836,14 @@ export function PlayRoom({
                       semaforoStage === "false_start" ||
                       semaforoStage === "timeout"
                     }
-                    className={`w-full cursor-pointer select-none rounded-2xl border px-5 py-5 text-center transition focus:outline-none ${
+                    className={`min-h-[64px] w-full cursor-pointer select-none rounded-2xl border px-5 py-5 text-center transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       semaforoStage === "go"
-                        ? "border-live bg-live/20 text-live"
+                        ? "animate-lights-go border-live bg-live/20 text-live"
                         : semaforoStage === "false_start"
                           ? "cursor-default border-danger/60 bg-danger/15 text-danger"
                           : semaforoStage === "done"
-                            ? "cursor-default border-accent/60 bg-accent-soft text-fg"
-                            : "border-line bg-surface-2 text-fg hover:border-accent"
+                            ? "cursor-default border-accent bg-accent-soft text-fg"
+                            : "border-line bg-surface-2 text-fg hover:bg-bg"
                     }`}
                   >
                     {semaforoStage === "sequence" && (
@@ -1686,15 +1876,6 @@ export function PlayRoom({
                 </>
               ) : (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-lg font-bold text-fg">
-                      Clavá el Freno
-                    </h2>
-                    <span className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 font-mono text-xs text-muted">
-                      Clic o Espacio
-                    </span>
-                  </div>
-
                   <div className="grid gap-3 rounded-2xl border border-line bg-surface-2 p-5 text-center sm:grid-cols-2">
                     <div>
                       <p className="font-mono text-xs uppercase tracking-wider text-muted">
@@ -1736,14 +1917,14 @@ export function PlayRoom({
                       frenoStage === "done" ||
                       frenoStage === "timeout"
                     }
-                    className={`w-full cursor-pointer select-none rounded-2xl border px-5 py-5 text-center transition focus:outline-none ${
+                    className={`min-h-[64px] w-full cursor-pointer select-none rounded-2xl border px-5 py-5 text-center transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       frenoStage === "running_hidden"
                         ? "border-accent bg-accent-soft text-fg"
                         : frenoStage === "done"
-                          ? "cursor-default border-accent/60 bg-accent-soft text-fg"
+                          ? "cursor-default border-accent bg-accent-soft text-fg"
                           : frenoStage === "prep"
                             ? "cursor-wait border-line bg-surface-2 text-muted"
-                            : "border-line bg-surface-2 text-fg hover:border-accent"
+                            : "border-line bg-surface-2 text-fg hover:bg-bg"
                     }`}
                   >
                     {frenoStage === "prep" && (
@@ -1780,7 +1961,7 @@ export function PlayRoom({
           )}
 
           {roundPhase === "CLOSING" && (
-            <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
+            <div className="animate-enter flex flex-col items-center justify-center gap-2 py-8 text-center">
               <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-accent" />
               <p className="font-mono text-sm font-semibold text-fg">
                 Cerrando ronda...
@@ -1792,23 +1973,13 @@ export function PlayRoom({
           )}
 
           {roundPhase === "RESULTS" && roundSummary && (
-            <div className="space-y-4">
-              <div className="rounded-2xl border-2 border-accent bg-surface-2 p-5 shadow-glow">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-md border border-accent/50 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-fg">
-                    {roundSummary.game === "SEMAFORO"
-                      ? "Largada de Semáforo"
-                      : "Clavá el Freno"}
-                  </span>
-                  {roundSummary.game === "FRENO" && (
-                    <span className="font-mono text-xs font-semibold tabular-nums text-muted">
-                      Objetivo: {roundSummary.targetMs} ms
-                    </span>
-                  )}
-                </div>
-
+            <div className="animate-enter space-y-4">
+              <div
+                key={roundSummary.roundId}
+                className="animate-result-reveal rounded-2xl border-2 border-accent bg-surface-2 p-4 shadow-glow sm:p-5"
+              >
                 {roundSummary.isMultiplayerRound ? (
-                  <div className="mt-4 space-y-4">
+                  <div className="space-y-4">
                     {/* Titular ganador / empate y margen al 2° */}
                     <div className="space-y-1">
                       {summaryWinners.length === 0 ||
@@ -1907,7 +2078,7 @@ export function PlayRoom({
                     </ul>
                   </div>
                 ) : (
-                  <div className="mt-4 space-y-3">
+                  <div className="space-y-3">
                     {roundSummary.localStatus === "finished" &&
                     roundSummary.localScoreMs !== null ? (
                       <>
@@ -2002,12 +2173,19 @@ export function PlayRoom({
                 </div>
               </div>
 
+              <RoomModeSelector
+                roomMode={roomMode}
+                compact
+                ariaLabel="Cambiar minijuego para la próxima ronda"
+                onSelect={handleSelectRoomMode}
+              />
+
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onKeyDown={preventSpaceOnButton}
                   onClick={handlePlayAnotherRound}
-                  className="cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-on-accent transition hover:bg-accent/85"
+                  className="min-h-[44px] cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   Otra ronda
                 </button>
@@ -2015,7 +2193,7 @@ export function PlayRoom({
                   type="button"
                   onKeyDown={preventSpaceOnButton}
                   onClick={handleReturnToLobby}
-                  className="cursor-pointer rounded-xl border border-line bg-surface-2 px-4 py-2.5 font-mono text-xs font-semibold text-fg transition hover:border-accent"
+                  className="min-h-[44px] cursor-pointer rounded-xl border border-line bg-surface-2 px-4 py-2.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   Volver a la sala
                 </button>
@@ -2025,7 +2203,7 @@ export function PlayRoom({
         </section>
 
         {/* Sidebar fija de 280px en desktop */}
-        <aside className="rounded-2xl border border-line bg-surface p-4 shadow-glow">
+        <aside className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-glow">
           <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
             <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-fg">
               En la sala ({players.length})

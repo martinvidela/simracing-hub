@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, useTransition, type FormEvent } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+} from "react";
 import { reportPost } from "@/actions/report";
 import type { ReportStatusValue } from "@/validators/report";
 
@@ -11,19 +17,16 @@ type ReportPostButtonProps = {
   existingStatus: ReportStatusValue | null;
 };
 
-const TOOLTIP_TEXT =
-  "Post de mierda: mandalo a Comisarios y lo turbodeleteamos entre todos.";
-
 export function ReportPostButton({
   postId,
   isAuthenticated,
   existingStatus,
 }: ReportPostButtonProps) {
-  const tooltipId = useId();
-  const [isOpen, setIsOpen] = useState(false);
-  const [showTooltip, setShowTooltip] = useState(false);
+  const titleId = useId();
+  const reasonId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [reason, setReason] = useState("");
-  const [showAuthNotice, setShowAuthNotice] = useState(false);
+  const [needsAuth, setNeedsAuth] = useState(!isAuthenticated);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reportedMessage, setReportedMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -33,7 +36,7 @@ export function ReportPostButton({
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href="/comisarios"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-accent/50 bg-accent-soft px-2.5 py-1 font-mono text-[11px] font-semibold text-fg transition hover:border-accent"
+          className="inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-surface-2/60 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
         >
           En Comisarios →
         </Link>
@@ -48,23 +51,24 @@ export function ReportPostButton({
 
   if (existingStatus === "KEPT") {
     return (
-      <span className="inline-flex items-center rounded-lg border border-line bg-surface px-2.5 py-1 font-mono text-[11px] text-muted">
+      <span className="inline-flex items-center px-1.5 py-1 text-xs text-muted">
         Absuelto por Comisarios
       </span>
     );
   }
 
-  function handleTriggerClick() {
+  function openModal() {
     setErrorMessage(null);
-    setShowTooltip(false);
+    setNeedsAuth(!isAuthenticated);
+    dialogRef.current?.showModal();
+  }
 
-    if (!isAuthenticated) {
-      setShowAuthNotice((prev) => !prev);
+  function closeModal() {
+    if (isPending) {
       return;
     }
-
-    setShowAuthNotice(false);
-    setIsOpen((prev) => !prev);
+    setErrorMessage(null);
+    dialogRef.current?.close();
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -75,142 +79,135 @@ export function ReportPostButton({
       const result = await reportPost({ postId, reason });
 
       if (result.requiresAuth) {
-        setShowAuthNotice(true);
-        setIsOpen(false);
+        setNeedsAuth(true);
         return;
       }
 
       if (!result.ok) {
         setErrorMessage(
-          result.error ?? "No se pudo enviar la denuncia a Comisarios.",
+          result.error ?? "No se pudo mandar a Comisarios.",
         );
         return;
       }
 
-      setReportedMessage(result.message ?? "Enviado a Comisarios.");
-      setIsOpen(false);
       setReason("");
+      setErrorMessage(null);
+      dialogRef.current?.close();
+      setReportedMessage(result.message ?? "Enviado a Comisarios.");
     });
   }
 
   return (
-    <div className="space-y-2">
-      <div
-        className="group relative inline-flex items-center gap-1.5"
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            setShowTooltip(false);
+    <>
+      <button
+        type="button"
+        onClick={openModal}
+        title="Post de mierda"
+        aria-label="PDM: Post de mierda"
+        className="inline-flex min-h-[44px] cursor-pointer items-center rounded-md px-2 py-1 text-xs font-medium tracking-wide text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-danger active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+      >
+        PDM
+      </button>
+
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={titleId}
+        onCancel={(event) => {
+          event.preventDefault();
+          closeModal();
+        }}
+        onClick={(event) => {
+          if (event.target === dialogRef.current) {
+            closeModal();
           }
         }}
+        className="m-auto w-[calc(100%-1.5rem)] max-w-md rounded-2xl border border-line bg-surface p-0 text-fg shadow-glow backdrop:bg-black/60"
       >
-        <button
-          type="button"
-          onClick={handleTriggerClick}
-          aria-expanded={isOpen}
-          aria-describedby={tooltipId}
-          className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium tracking-wide transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-            isOpen
-              ? "border-danger/60 bg-danger/10 text-danger"
-              : "border-line bg-transparent text-muted hover:border-danger/50 hover:text-danger"
-          }`}
-        >
-          PDM
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowTooltip((prev) => !prev)}
-          aria-label="Información sobre PDM"
-          aria-expanded={showTooltip}
-          aria-controls={tooltipId}
-          className={`inline-flex h-5 w-5 items-center justify-center rounded-full border font-mono text-[10px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-            showTooltip
-              ? "border-accent bg-accent-soft text-fg"
-              : "border-line bg-surface text-muted hover:border-accent hover:text-fg"
-          }`}
-        >
-          ?
-        </button>
-
-        <div
-          id={tooltipId}
-          role="tooltip"
-          className={`pointer-events-none absolute bottom-full left-0 z-30 mb-2 w-64 max-w-[calc(100vw-3rem)] rounded-xl border border-line bg-surface px-3 py-2 font-mono text-[11px] leading-relaxed text-fg shadow-glow transition duration-150 ${
-            showTooltip
-              ? "visible opacity-100"
-              : "invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
-          }`}
-        >
-          {TOOLTIP_TEXT}
-        </div>
-      </div>
-
-      {showAuthNotice && (
-        <div
-          role="alert"
-          className="rounded-lg border border-accent/50 bg-accent-soft px-3 py-2 font-mono text-[11px] text-fg"
-        >
-          Para mandar un post a Comisarios tenés que iniciar sesión.{" "}
-          <Link
-            href="/login"
-            className="font-semibold text-accent underline underline-offset-2 hover:text-fg"
-          >
-            Iniciar sesión
-          </Link>
-        </div>
-      )}
-
-      {isOpen && (
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-2.5 rounded-xl border border-danger/40 bg-bg p-3.5"
-        >
-          <label
-            htmlFor={`report-reason-${postId}`}
-            className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-fg"
-          >
-            Motivo para Comisarios (5 a 200 caracteres)
-          </label>
-          <input
-            id={`report-reason-${postId}`}
-            type="text"
-            required
-            minLength={5}
-            maxLength={200}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="Ej: Spam, post duplicado o nada que ver con simracing"
-            className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
-          />
-
-          {errorMessage && (
-            <p role="alert" className="font-mono text-xs text-danger">
-              {errorMessage}
+        <div className="space-y-4 p-5 sm:p-6">
+          <div className="space-y-1">
+            <h2
+              id={titleId}
+              className="text-lg font-bold tracking-tight text-fg"
+            >
+              Mandar a Comisarios
+            </h2>
+            <p className="text-sm text-muted">
+              PDM (Post de mierda). Contá por qué lo querés volar.
             </p>
-          )}
-
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setIsOpen(false);
-                setErrorMessage(null);
-              }}
-              disabled={isPending}
-              className="rounded-lg border border-line bg-surface-2 px-3 py-1.5 font-mono text-[11px] text-muted transition hover:text-fg disabled:opacity-60"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isPending}
-              className="rounded-lg border border-danger/60 bg-danger/15 px-3 py-1.5 font-mono text-[11px] font-semibold text-danger transition hover:bg-danger/25 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isPending ? "Enviando..." : "Mandar a Comisarios"}
-            </button>
           </div>
-        </form>
-      )}
-    </div>
+
+          {needsAuth ? (
+            <div className="space-y-4">
+              <p className="text-sm text-fg">
+                Para mandar un post a Comisarios tenés que iniciar sesión.
+              </p>
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border border-line bg-surface-2 px-4 text-xs font-semibold text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  Cancelar
+                </button>
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-accent px-4 text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  Iniciar sesión
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <textarea
+                  id={reasonId}
+                  rows={3}
+                  required
+                  minLength={5}
+                  maxLength={200}
+                  aria-label="Motivo para mandar a Comisarios"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder="Humo, spam o nada que ver con el grupo"
+                  className="w-full resize-none rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/75 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+                />
+                <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                  <span>Entre 5 y 200 caracteres</span>
+                  <span className="font-mono tabular-nums">
+                    {reason.trim().length}/200
+                  </span>
+                </div>
+              </div>
+
+              {errorMessage && (
+                <p role="alert" className="text-xs font-medium text-danger">
+                  {errorMessage}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  disabled={isPending}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border border-line bg-surface-2 px-4 text-xs font-semibold text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl bg-accent px-4 text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isPending ? "Enviando..." : "Mandar a Comisarios"}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </dialog>
+    </>
   );
 }

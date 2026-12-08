@@ -46,17 +46,17 @@ export function DeletePostButton({
             setErrorMessage(null);
             setConfirming(true);
           }}
-          className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 font-mono text-[11px] font-semibold text-muted transition hover:border-danger/60 hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="inline-flex min-h-[44px] cursor-pointer items-center rounded-md px-1.5 py-1 text-xs font-medium text-muted transition-[transform,opacity,color] duration-150 hover:text-danger active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
         >
           Borrar
         </button>
       ) : (
-        <div className="inline-flex items-center gap-1.5">
+        <div className="inline-flex items-center gap-2">
           <button
             type="button"
             onClick={handleConfirmDelete}
             disabled={isPending}
-            className="rounded-lg border border-danger/60 bg-danger/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-danger transition hover:bg-danger/20 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-[44px] cursor-pointer items-center rounded-md px-1.5 py-1 text-xs font-semibold text-danger transition-[transform,opacity] duration-150 hover:opacity-80 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
           >
             {isPending ? "Borrando..." : "Confirmar"}
           </button>
@@ -64,7 +64,7 @@ export function DeletePostButton({
             type="button"
             onClick={() => setConfirming(false)}
             disabled={isPending}
-            className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 font-mono text-[11px] text-muted transition hover:text-fg disabled:opacity-60"
+            className="inline-flex min-h-[44px] cursor-pointer items-center rounded-md px-1.5 py-1 text-xs text-muted transition-[transform,opacity,color] duration-150 hover:text-fg active:scale-[0.98] disabled:opacity-60 sm:min-h-0"
           >
             Cancelar
           </button>

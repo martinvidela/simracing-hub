@@ -22,7 +22,7 @@ export function ThemeToggle() {
       onClick={handleToggle}
       aria-label="Cambiar entre tema oscuro y claro"
       title="Cambiar tema"
-      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface-2 text-fg transition hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:min-w-0 sm:h-9 sm:w-9"
     >
       {/* Sol: visible en tema oscuro (click => claro) */}
       <svg

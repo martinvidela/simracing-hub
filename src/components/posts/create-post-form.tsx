@@ -84,7 +84,7 @@ export function CreatePostForm() {
             onClick={() => setOpen(true)}
             aria-expanded={false}
             aria-controls="create-post-panel"
-            className="flex w-full items-center gap-3 rounded-xl border border-line bg-bg px-4 py-3 text-left text-sm text-muted transition hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="flex min-h-[44px] w-full cursor-pointer items-center gap-3 rounded-xl border border-line bg-bg px-4 py-3 text-left text-sm text-muted transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <svg
               viewBox="0 0 24 24"
@@ -112,10 +112,10 @@ export function CreatePostForm() {
         </div>
       )}
 
-      <div id="create-post-panel" hidden={!showForm} className="p-5">
+      <div id="create-post-panel" hidden={!showForm} className="animate-enter p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-widest text-accent">
+            <p className="font-mono text-[11px] uppercase tracking-widest text-muted">
               Paddock Feed // New Entry
             </p>
             <h2 className="mt-0.5 text-base font-semibold text-fg">
@@ -127,7 +127,7 @@ export function CreatePostForm() {
             type="button"
             onClick={handleClose}
             aria-label="Cerrar formulario de publicación"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface-2 text-muted transition hover:border-accent hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border border-line bg-surface-2 text-muted transition-[transform,opacity,background-color] duration-150 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 sm:rounded-lg"
           >
             <svg
               viewBox="0 0 24 24"
@@ -259,7 +259,7 @@ export function CreatePostForm() {
               <button
                 type="button"
                 onClick={handleEnablePoll}
-                className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3.5 py-2 font-mono text-xs font-semibold text-fg transition hover:border-accent"
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-line bg-surface-2 px-3.5 py-2 font-mono text-xs font-semibold text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-surface active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
               >
                 + Agregar encuesta
               </button>
@@ -300,7 +300,7 @@ export function CreatePostForm() {
                         type="button"
                         onClick={() => handleRemoveOption(index)}
                         aria-label={`Quitar opción ${index + 1}`}
-                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-bg font-mono text-xs text-muted transition hover:border-danger/60 hover:text-danger"
+                        className="inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-bg font-mono text-xs text-muted transition-[transform,opacity,border-color] duration-150 hover:border-danger/60 hover:text-danger active:scale-[0.98] sm:min-h-0 sm:min-w-0 sm:h-9 sm:w-9 sm:rounded-lg"
                       >
                         ×
                       </button>
@@ -319,7 +319,7 @@ export function CreatePostForm() {
                 <button
                   type="button"
                   onClick={handleAddOption}
-                  className="rounded-lg border border-line bg-bg px-3 py-1.5 font-mono text-xs font-semibold text-fg transition hover:border-accent"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border border-line bg-bg px-3.5 py-1.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-surface active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:rounded-lg sm:px-3"
                 >
                   + Agregar opción
                 </button>
@@ -349,7 +349,7 @@ export function CreatePostForm() {
             <button
               type="submit"
               disabled={isPending}
-              className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent transition hover:bg-accent/85 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
+              className="min-h-[44px] w-full cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               {isPending ? "Publicando..." : "Publicar post"}
             </button>

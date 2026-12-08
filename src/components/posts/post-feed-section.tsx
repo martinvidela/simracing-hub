@@ -21,17 +21,52 @@ type PostFeedSectionProps = {
   searchParamsPromise: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const dateFormatter = new Intl.DateTimeFormat("es-AR", {
-  day: "2-digit",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+const SHORT_MONTHS = [
+  "ene",
+  "feb",
+  "mar",
+  "abr",
+  "may",
+  "jun",
+  "jul",
+  "ago",
+  "sep",
+  "oct",
+  "nov",
+  "dic",
+] as const;
+
+function readServerNowMs(): number {
+  return Date.now();
+}
+
+function formatCompactDate(date: Date, nowMs: number): string {
+  const diffMs = Math.max(0, nowMs - date.getTime());
+  const diffMin = Math.floor(diffMs / 60_000);
+  if (diffMin < 1) {
+    return "ahora";
+  }
+  if (diffMin < 60) {
+    return `${diffMin} m`;
+  }
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) {
+    return `${diffHours} h`;
+  }
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) {
+    return `${diffDays} d`;
+  }
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = SHORT_MONTHS[date.getMonth()] ?? "ene";
+  return `${day}-${month}`;
+}
 
 export async function PostFeedSection({
   searchParamsPromise,
 }: PostFeedSectionProps) {
   await connection();
+  const nowMs = readServerNowMs();
 
   const resolvedSearchParams = await searchParamsPromise;
   const rawCategory = Array.isArray(resolvedSearchParams.category)
@@ -62,38 +97,32 @@ export async function PostFeedSection({
   return (
     <section
       aria-label="Feed del Paddock"
-      className="w-full max-w-4xl rounded-2xl border border-line bg-surface p-6 shadow-glow backdrop-blur-md sm:p-8"
+      className="animate-enter w-full max-w-2xl min-w-0"
     >
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
-        <div>
-          <p className="font-mono text-xs uppercase tracking-widest text-accent">
-            Telemetry // Community Feed
-          </p>
-          <h2 className="mt-1 text-xl font-bold tracking-tight text-fg">
-            Feed del Paddock
-          </h2>
-        </div>
-
-        <span className="rounded-full border border-line bg-surface-2 px-3 py-1 font-mono text-xs text-fg">
+      <div className="flex items-baseline justify-between gap-3 pb-3">
+        <h2 className="text-lg font-bold tracking-tight text-fg">
+          Feed del Paddock
+        </h2>
+        <span className="font-mono text-xs tabular-nums text-muted">
           {posts.length}{" "}
-          {posts.length === 1 ? "publicación" : "publicaciones"}
+          {posts.length === 1 ? "post" : "posts"}
         </span>
       </div>
 
       <nav
         aria-label="Filtrar feed por categoría"
-        className="mt-4 flex flex-wrap items-center gap-2"
+        className="flex items-center gap-2 overflow-x-auto pb-3"
       >
         <Link
           href="/"
           scroll={false}
-          className={`rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold transition ${
+          className={`inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 ${
             activeCategory === undefined
-              ? "border-accent bg-accent text-on-accent"
-              : "border-line bg-surface-2 text-muted hover:border-accent hover:text-fg"
+              ? "bg-accent text-on-accent"
+              : "bg-surface-2 text-muted hover:bg-surface hover:text-fg"
           }`}
         >
-          Todos
+          Todo
         </Link>
 
         {POST_CATEGORIES.map((category) => {
@@ -103,10 +132,10 @@ export async function PostFeedSection({
               key={category}
               href={`/?category=${category}`}
               scroll={false}
-              className={`rounded-full border px-3.5 py-1.5 font-mono text-xs font-semibold transition ${
+              className={`inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 ${
                 isActive
-                  ? "border-accent bg-accent text-on-accent"
-                  : "border-line bg-surface-2 text-muted hover:border-accent hover:text-fg"
+                  ? "bg-accent text-on-accent"
+                  : "bg-surface-2 text-muted hover:bg-surface hover:text-fg"
               }`}
             >
               {POST_CATEGORY_LABELS[category]}
@@ -116,15 +145,15 @@ export async function PostFeedSection({
       </nav>
 
       {posts.length === 0 ? (
-        <div className="mt-6 rounded-xl border border-line bg-surface-2 p-6 text-center">
-          <p className="font-mono text-sm text-muted">
+        <div className="border-t border-b border-line py-10 text-center">
+          <p className="text-sm text-muted">
             {activeCategory
-              ? `No hay publicaciones en la categoría ${POST_CATEGORY_LABELS[activeCategory]}.`
+              ? `Todavía no hay publicaciones en ${POST_CATEGORY_LABELS[activeCategory]}.`
               : "Todavía no hay publicaciones en el paddock."}
           </p>
         </div>
       ) : (
-        <ul className="mt-6 space-y-4">
+        <ul className="border-t border-line">
           {posts.map((post) => {
             const hasPreview =
               isSafeHttpUrl(post.mediaUrl) &&
@@ -140,73 +169,75 @@ export async function PostFeedSection({
             const reportStatus = reportStatusByPostId.get(post.id) ?? null;
 
             return (
-              <li
-                key={post.id}
-                className="rounded-xl border border-line bg-surface-2 p-5 transition hover:border-accent"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
+              <li key={post.id} className="min-w-0 border-b border-line py-5">
+                <div className="flex min-w-0 items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted">
                     {safeAvatarUrl ? (
                       <Image
                         src={safeAvatarUrl}
                         alt={post.author.username}
-                        width={34}
-                        height={34}
+                        width={20}
+                        height={20}
                         unoptimized
-                        className="h-8.5 w-8.5 shrink-0 rounded-full border border-accent/60 object-cover"
+                        className="h-5 w-5 shrink-0 rounded-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-full border border-accent/60 bg-surface-2 font-mono text-xs font-bold text-fg">
+                      <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-2 font-mono text-[9px] font-bold text-fg">
                         {initial}
                       </div>
                     )}
 
-                    <div className="min-w-0">
-                      <Link
-                        href={`/u/${post.author.username}`}
-                        className="text-sm font-semibold text-fg transition hover:text-accent"
-                      >
-                        @{post.author.username}
-                      </Link>
-                      {post.author.iracingName && (
-                        <p className="font-mono text-[11px] text-muted">
-                          {post.author.iracingName}
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                    <Link
+                      href={`/u/${post.author.username}`}
+                      className="min-w-0 truncate font-medium text-fg transition-[opacity] duration-150 hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      @{post.author.username}
+                    </Link>
 
-                  <div className="flex items-center gap-2.5">
-                    <span className="rounded-md border border-accent/50 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-fg">
-                      {POST_CATEGORY_LABELS[post.category]}
+                    <span aria-hidden="true" className="shrink-0">
+                      ·
                     </span>
+
                     <time
                       dateTime={post.createdAt.toISOString()}
-                      className="font-mono text-[11px] text-muted"
+                      className="shrink-0 font-mono tabular-nums text-muted"
                     >
-                      {dateFormatter.format(post.createdAt)}
+                      {formatCompactDate(post.createdAt, nowMs)}
                     </time>
-                    {canDelete && <DeletePostButton postId={post.id} />}
+
+                    <span aria-hidden="true" className="shrink-0">
+                      ·
+                    </span>
+
+                    <span className="shrink-0 text-xs text-muted">
+                      {POST_CATEGORY_LABELS[post.category]}
+                    </span>
                   </div>
+
+                  {canDelete && (
+                    <div className="shrink-0">
+                      <DeletePostButton postId={post.id} />
+                    </div>
+                  )}
                 </div>
 
-                <h3 className="mt-3 text-lg font-semibold leading-snug text-fg">
+                <h3 className="mt-2 min-w-0 break-words text-lg font-bold leading-snug tracking-tight text-fg">
                   <Link
                     href={`/post/${post.id}`}
-                    className="transition hover:text-accent"
+                    className="inline-block max-w-full break-words transition-[opacity] duration-150 hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     {post.title}
                   </Link>
                 </h3>
 
                 {post.content && (
-                  <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-fg">
+                  <p className="mt-1.5 min-w-0 whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-fg/90">
                     {post.content}
                   </p>
                 )}
 
                 {hasPreview && (
-                  <div className="mt-4">
+                  <div className="mt-3 min-w-0">
                     <MediaPreview
                       mediaUrl={post.mediaUrl}
                       mediaThumbnailUrl={post.mediaThumbnailUrl}
@@ -223,14 +254,28 @@ export async function PostFeedSection({
                   />
                 )}
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-                  <div className="flex flex-wrap items-center gap-3">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-3">
                     <VoteControls
                       postId={post.id}
                       score={post.score}
                       currentUserVote={post.currentUserVote}
                       isAuthenticated={isAuthenticated}
                     />
+
+                    <Link
+                      href={`/post/${post.id}`}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+                    >
+                      <span className="font-mono font-semibold tabular-nums">
+                        {post._count.comments}
+                      </span>
+                      <span>
+                        {post._count.comments === 1
+                          ? "comentario"
+                          : "comentarios"}
+                      </span>
+                    </Link>
 
                     {!hasPreview && (
                       <MediaPreview
@@ -241,25 +286,16 @@ export async function PostFeedSection({
                     )}
                   </div>
 
-                  <Link
-                    href={`/post/${post.id}`}
-                    className="rounded-lg border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs font-semibold text-fg transition hover:border-accent hover:text-fg"
-                  >
-                    {post._count.comments}{" "}
-                    {post._count.comments === 1 ? "comentario" : "comentarios"}{" "}
-                    →
-                  </Link>
+                  {!isAuthor && (
+                    <div className="shrink-0">
+                      <ReportPostButton
+                        postId={post.id}
+                        isAuthenticated={isAuthenticated}
+                        existingStatus={reportStatus}
+                      />
+                    </div>
+                  )}
                 </div>
-
-                {!isAuthor && (
-                  <div className="mt-3 border-t border-line pt-3">
-                    <ReportPostButton
-                      postId={post.id}
-                      isAuthenticated={isAuthenticated}
-                      existingStatus={reportStatus}
-                    />
-                  </div>
-                )}
               </li>
             );
           })}
