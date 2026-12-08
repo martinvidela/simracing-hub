@@ -39,6 +39,11 @@ enum ReportVoteChoice {
   KEEP
 }
 
+enum MinigameType {
+  SEMAFORO
+  FRENO
+}
+
 model Profile {
   id             String   @id @db.Uuid
   username       String   @unique
@@ -60,6 +65,7 @@ model Profile {
   reportVotes          ReportVote[]
   wallComments         ProfileComment[] @relation("ProfileWallComments")
   authoredWallComments ProfileComment[] @relation("ProfileAuthoredWallComments")
+  minigameScores       MinigameScore[]
 
   @@index([twitchUserId])
   @@map("profiles")
@@ -211,4 +217,19 @@ model ProfileComment {
   @@index([profileId, createdAt])
   @@index([authorId])
   @@map("profile_comments")
+}
+
+model MinigameScore {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  game      MinigameType
+  scoreMs   Int          @map("score_ms")
+  wonRound  Boolean      @default(false) @map("won_round")
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([game, createdAt, scoreMs])
+  @@index([game, wonRound, userId])
+  @@map("minigame_scores")
 }

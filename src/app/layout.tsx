@@ -72,6 +72,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               >
                 News
               </Link>
+              <Link
+                href="/play"
+                className="font-mono text-xs font-semibold uppercase tracking-wider text-muted transition hover:text-fg"
+              >
+                Jugar
+              </Link>
             </div>
 
             <div className="flex items-center gap-2">
