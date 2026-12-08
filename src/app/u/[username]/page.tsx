@@ -9,7 +9,10 @@ import {
 import { ProfileHeader } from "@/components/profile/profile-header";
 import { prisma } from "@/lib/prisma";
 import { getPublicProfileByUsername } from "@/lib/queries/profile";
-import { createClient } from "@/lib/supabase/server";
+import {
+  getServerTwitchIdentity,
+  hasOtherAuthIdentity,
+} from "@/lib/twitch-sync";
 import { isSafeHttpUrl } from "@/validators/post";
 
 const TWITCH_USERNAME_REGEX = /^[a-zA-Z0-9_]{3,25}$/;
@@ -34,15 +37,9 @@ async function PublicProfileGate({ paramsPromise }: PublicProfileGateProps) {
     notFound();
   }
 
-  const supabase = await createClient();
-  const [
-    profileData,
-    {
-      data: { user },
-    },
-  ] = await Promise.all([
+  const [profileData, { user, identity: twitchIdentity }] = await Promise.all([
     getPublicProfileByUsername(decodedUsername),
-    supabase.auth.getUser(),
+    getServerTwitchIdentity(),
   ]);
 
   if (!profileData) {
@@ -58,6 +55,8 @@ async function PublicProfileGate({ paramsPromise }: PublicProfileGateProps) {
 
   const { profile, recentPosts, recentComments, wallComments } = profileData;
   const isOwner = Boolean(user && user.id === profile.id);
+  const hasLinkedTwitchIdentity = Boolean(isOwner && twitchIdentity);
+  const canUnlinkTwitch = Boolean(isOwner && user && hasOtherAuthIdentity(user));
   const safeBannerUrl = isSafeHttpUrl(profile.bannerUrl)
     ? profile.bannerUrl
     : null;
@@ -69,7 +68,11 @@ async function PublicProfileGate({ paramsPromise }: PublicProfileGateProps) {
     TWITCH_USERNAME_REGEX.test(profile.twitchUsername)
       ? profile.twitchUsername
       : null;
-  const isLive = profile.streamStatus?.isLive ?? false;
+  const isLive = Boolean(
+    validTwitchUsername &&
+      profile.streamStatus?.isLive &&
+      profile.streamStatus.source === "TWITCH_WEBHOOK",
+  );
 
   const serializedPosts: ProfilePostItem[] = recentPosts.map((post) => ({
     id: post.id,
@@ -110,6 +113,8 @@ async function PublicProfileGate({ paramsPromise }: PublicProfileGateProps) {
         safeAvatarUrl={safeAvatarUrl}
         safeBannerUrl={safeBannerUrl}
         isOwner={isOwner}
+        hasLinkedTwitchIdentity={hasLinkedTwitchIdentity}
+        canUnlinkTwitch={canUnlinkTwitch}
         isLive={isLive}
         streamTitle={profile.streamStatus?.streamTitle ?? null}
         streamGameName={profile.streamStatus?.gameName ?? null}

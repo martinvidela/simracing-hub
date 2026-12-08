@@ -13,18 +13,6 @@ export const onboardingProfileSchema = z.object({
       /^[a-zA-Z0-9_-]+$/,
       "Solo se permiten letras, números, guiones (-) y guion bajo (_).",
     ),
-  twitchUsername: z.preprocess(
-    emptyToUndefined,
-    z
-      .string()
-      .min(3, "El canal de Twitch debe tener al menos 3 caracteres.")
-      .max(25, "El canal de Twitch no puede superar los 25 caracteres.")
-      .regex(
-        /^[a-zA-Z0-9_]+$/,
-        "El usuario de Twitch solo puede contener letras, números y guion bajo (_).",
-      )
-      .optional(),
-  ),
   iracingName: z.preprocess(
     emptyToUndefined,
     z
@@ -65,3 +53,15 @@ export const createProfileCommentSchema = z.object({
 export type CreateProfileCommentInput = z.infer<
   typeof createProfileCommentSchema
 >;
+
+export const deleteOwnAccountSchema = z.object({
+  confirmation: z
+    .string({
+      error: "Escribí tu username para confirmar.",
+    })
+    .trim()
+    .min(1, "Escribí tu username para confirmar.")
+    .max(64, "El texto de confirmación es demasiado largo."),
+});
+
+export type DeleteOwnAccountInput = z.infer<typeof deleteOwnAccountSchema>;

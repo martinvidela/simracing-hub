@@ -1,17 +1,22 @@
 "use server";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { ensureTwitchEventSub, getTwitchUserByLogin } from "@/lib/twitch";
-import { getTwitchIdentity } from "@/lib/twitch-identity";
+import {
+  getServerTwitchIdentity,
+  syncTwitchChannelLiveState,
+} from "@/lib/twitch-sync";
 import { isValidUuid } from "@/validators/interaction";
 import { isSafeHttpUrl } from "@/validators/post";
 import {
   createProfileCommentSchema,
+  deleteOwnAccountSchema,
   onboardingProfileSchema,
   updateProfileCustomizationSchema,
 } from "@/validators/profile";
@@ -20,7 +25,6 @@ export type OnboardingActionState = {
   error?: string;
   fieldErrors?: {
     username?: string[];
-    twitchUsername?: string[];
     iracingName?: string[];
   };
 };
@@ -44,6 +48,65 @@ export type DeleteProfileCommentResult = {
   ok: boolean;
   error?: string;
 };
+
+export type UnlinkTwitchResult = {
+  ok: boolean;
+  error?: string;
+};
+
+export type SignupProfileResult = {
+  ok: boolean;
+  error?: string;
+};
+
+export type DeleteOwnAccountResult = {
+  ok: boolean;
+  error?: string;
+};
+
+const ACCOUNT_STORAGE_BUCKETS = ["post-audio", "profile-media"] as const;
+
+async function purgeUserStorageBucket(
+  adminClient: SupabaseClient,
+  bucket: string,
+  prefix: string,
+): Promise<void> {
+  const pathsToDelete: string[] = [];
+  let offset = 0;
+  const pageSize = 100;
+
+  while (true) {
+    const { data, error } = await adminClient.storage
+      .from(bucket)
+      .list(prefix, { limit: pageSize, offset });
+
+    if (error || !data || data.length === 0) {
+      break;
+    }
+
+    for (const entry of data) {
+      if (!entry.name) {
+        continue;
+      }
+
+      const fullPath = `${prefix}/${entry.name}`;
+      if (entry.id === null && !entry.metadata) {
+        await purgeUserStorageBucket(adminClient, bucket, fullPath);
+      } else {
+        pathsToDelete.push(fullPath);
+      }
+    }
+
+    if (data.length < pageSize) {
+      break;
+    }
+    offset += pageSize;
+  }
+
+  if (pathsToDelete.length > 0) {
+    await adminClient.storage.from(bucket).remove(pathsToDelete);
+  }
+}
 
 const PROFILE_MEDIA_BUCKET = "profile-media";
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -203,9 +266,9 @@ export async function completeOnboarding(
   _prevState: OnboardingActionState,
   formData: FormData,
 ): Promise<OnboardingActionState> {
+  // Cualquier valor de Twitch enviado desde el cliente se ignora: solo cuenta la identidad OAuth.
   const rawInput = {
     username: formData.get("username"),
-    twitchUsername: formData.get("twitchUsername"),
     iracingName: formData.get("iracingName"),
   };
 
@@ -217,41 +280,31 @@ export async function completeOnboarding(
       error: "Revisá los datos ingresados antes de continuar.",
       fieldErrors: {
         username: flattened.fieldErrors.username,
-        twitchUsername: flattened.fieldErrors.twitchUsername,
         iracingName: flattened.fieldErrors.iracingName,
       },
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  const { user, identity } = await getServerTwitchIdentity();
 
-  if (authError || !user) {
+  if (!user) {
     return {
       error: "Necesitás iniciar sesión para completar tu perfil de piloto.",
     };
   }
 
-  const identity = getTwitchIdentity(user);
+  let twitchUsername = identity?.twitchUsername ?? null;
+  let twitchUserId = identity?.twitchUserId ?? null;
 
-  // Resolver twitchUserId vía identidad OAuth o Helix (fail-soft: no bloquea el guardado del perfil).
-  let twitchUserId: string | null = null;
-  if (parsed.data.twitchUsername) {
-    if (
-      identity?.twitchUserId &&
-      identity.twitchUsername === parsed.data.twitchUsername.toLowerCase()
-    ) {
-      twitchUserId = identity.twitchUserId;
-    } else {
-      try {
-        const twitchUser = await getTwitchUserByLogin(parsed.data.twitchUsername);
-        twitchUserId = twitchUser?.id ?? null;
-      } catch (error) {
-        console.error("No se pudo resolver twitchUserId:", error);
-      }
+  if (twitchUsername) {
+    const owner = await prisma.profile.findUnique({
+      where: { twitchUsername },
+      select: { id: true },
+    });
+
+    if (owner && owner.id !== user.id) {
+      twitchUsername = null;
+      twitchUserId = null;
     }
   }
 
@@ -261,7 +314,7 @@ export async function completeOnboarding(
         data: {
           id: user.id,
           username: parsed.data.username,
-          twitchUsername: parsed.data.twitchUsername,
+          twitchUsername,
           twitchUserId,
           iracingName: parsed.data.iracingName,
           avatarUrl: identity?.avatarUrl ?? undefined,
@@ -272,7 +325,7 @@ export async function completeOnboarding(
         data: {
           userId: user.id,
           isLive: false,
-          source: "MANUAL",
+          source: "TWITCH_WEBHOOK",
         },
       });
     });
@@ -292,13 +345,189 @@ export async function completeOnboarding(
     };
   }
 
-  if (twitchUserId) {
-    // Fail-soft: ensureTwitchEventSub nunca lanza.
-    await ensureTwitchEventSub(twitchUserId);
+  if (twitchUserId || twitchUsername) {
+    // Fail-soft: sincroniza EventSub y estado en vivo sin bloquear el alta.
+    try {
+      await syncTwitchChannelLiveState({
+        userId: user.id,
+        twitchUsername,
+        twitchUserId,
+      });
+    } catch (syncError) {
+      console.error("Error sincronizando Twitch tras onboarding:", syncError);
+    }
   }
 
   revalidatePath("/");
   redirect("/");
+}
+
+export async function checkSignupUsernameAvailability(
+  rawUsername: string,
+): Promise<SignupProfileResult> {
+  const parsed = onboardingProfileSchema.shape.username.safeParse(rawUsername);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error:
+        parsed.error.issues[0]?.message ??
+        "El nombre de usuario no es válido.",
+    };
+  }
+
+  const existing = await prisma.profile.findFirst({
+    where: {
+      username: {
+        equals: parsed.data,
+        mode: "insensitive",
+      },
+    },
+    select: { id: true },
+  });
+
+  if (existing) {
+    return {
+      ok: false,
+      error: "Ese nombre de usuario ya está en uso. Probá con otro.",
+    };
+  }
+
+  return { ok: true };
+}
+
+export async function completeEmailSignupProfile(
+  rawUsername: string,
+): Promise<SignupProfileResult> {
+  const parsed = onboardingProfileSchema.shape.username.safeParse(rawUsername);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error:
+        parsed.error.issues[0]?.message ??
+        "El nombre de usuario no es válido.",
+    };
+  }
+
+  const { user } = await getServerTwitchIdentity();
+  if (!user) {
+    return {
+      ok: false,
+      error: "Necesitás una sesión activa para finalizar el registro.",
+    };
+  }
+
+  const existingProfile = await prisma.profile.findUnique({
+    where: { id: user.id },
+    select: { id: true },
+  });
+
+  if (existingProfile) {
+    revalidatePath("/");
+    return { ok: true };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.profile.create({
+        data: {
+          id: user.id,
+          username: parsed.data,
+        },
+      });
+
+      await tx.streamStatus.create({
+        data: {
+          userId: user.id,
+          isLive: false,
+          source: "TWITCH_WEBHOOK",
+        },
+      });
+    });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return {
+        ok: false,
+        error: getUniqueConstraintMessage(error),
+      };
+    }
+
+    console.error("Error creating profile on registration:", error);
+    return {
+      ok: false,
+      error: "No pudimos crear tu perfil. Intentá de nuevo.",
+    };
+  }
+
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function clearUnlinkedTwitchAction(): Promise<UnlinkTwitchResult> {
+  const { user, identity } = await getServerTwitchIdentity();
+
+  if (!user) {
+    return {
+      ok: false,
+      error: "Necesitás iniciar sesión para desvincular tu Twitch.",
+    };
+  }
+
+  // Solo limpia la base si Supabase confirma que la identidad de Twitch ya fue removida.
+  if (identity) {
+    return {
+      ok: false,
+      error: "La cuenta de Twitch sigue vinculada en tu sesión.",
+    };
+  }
+
+  const profile = await prisma.profile.findUnique({
+    where: { id: user.id },
+    select: { username: true },
+  });
+
+  if (!profile) {
+    return {
+      ok: false,
+      error: "No encontramos tu perfil.",
+    };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.profile.update({
+        where: { id: user.id },
+        data: {
+          twitchUsername: null,
+          twitchUserId: null,
+        },
+      });
+
+      await tx.streamStatus.updateMany({
+        where: { userId: user.id },
+        data: {
+          isLive: false,
+          streamTitle: null,
+          gameName: null,
+          source: "TWITCH_WEBHOOK",
+        },
+      });
+    });
+  } catch (error) {
+    console.error("Error clearing unlinked Twitch profile:", error);
+    return {
+      ok: false,
+      error: "No pudimos limpiar el vínculo de Twitch.",
+    };
+  }
+
+  revalidatePath("/");
+  revalidatePath("/twitch");
+  revalidatePath(`/u/${profile.username}`);
+
+  return { ok: true };
 }
 
 export async function updateProfileAppearance(
@@ -574,4 +803,124 @@ export async function deleteProfileComment(
   revalidatePath(`/u/${comment.profile.username}`);
 
   return { ok: true };
+}
+
+export async function deleteOwnAccount(
+  confirmation: string,
+): Promise<DeleteOwnAccountResult> {
+  const parsedInput = deleteOwnAccountSchema.safeParse({ confirmation });
+  if (!parsedInput.success) {
+    return {
+      ok: false,
+      error:
+        parsedInput.error.issues[0]?.message ??
+        "Escribí tu username para confirmar.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return {
+      ok: false,
+      error: "Necesitás iniciar sesión para eliminar tu cuenta.",
+    };
+  }
+
+  const profile = await prisma.profile.findUnique({
+    where: { id: user.id },
+    select: { id: true, username: true },
+  });
+
+  if (!profile) {
+    return {
+      ok: false,
+      error: "No encontramos un perfil asociado a tu cuenta.",
+    };
+  }
+
+  const exactUsernameSchema = z
+    .string()
+    .transform((value) => value.trim().replace(/^@/, ""))
+    .refine((value) => value === profile.username, {
+      message: `Escribí "${profile.username}" exactamente para confirmar.`,
+    });
+
+  const confirmed = exactUsernameSchema.safeParse(parsedInput.data.confirmation);
+  if (!confirmed.success) {
+    return {
+      ok: false,
+      error:
+        confirmed.error.issues[0]?.message ??
+        "El username ingresado no coincide con tu perfil.",
+    };
+  }
+
+  const adminResult = createAdminClient();
+  if (!adminResult.ok) {
+    return {
+      ok: false,
+      error: adminResult.error,
+    };
+  }
+
+  const adminClient = adminResult.client;
+
+  // Limpieza best-effort en Storage bajo la carpeta ${user.id}.
+  try {
+    await Promise.all(
+      ACCOUNT_STORAGE_BUCKETS.map((bucket) =>
+        purgeUserStorageBucket(adminClient, bucket, user.id),
+      ),
+    );
+  } catch (storageError) {
+    console.error("Error cleaning user storage objects:", storageError);
+  }
+
+  // En prisma/schema.prisma todas las relaciones apuntando a Profile tienen onDelete: Cascade.
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.profile.delete({
+        where: { id: user.id },
+      });
+    });
+  } catch (dbError) {
+    if (
+      !(
+        dbError instanceof Prisma.PrismaClientKnownRequestError &&
+        dbError.code === "P2025"
+      )
+    ) {
+      console.error("Error deleting user profile:", dbError);
+      return {
+        ok: false,
+        error: "No pudimos eliminar tus datos de la base de datos.",
+      };
+    }
+  }
+
+  const { error: deleteAuthError } = await adminClient.auth.admin.deleteUser(
+    user.id,
+  );
+
+  if (deleteAuthError && deleteAuthError.status !== 404) {
+    console.error("Error deleting auth user:", deleteAuthError);
+    return {
+      ok: false,
+      error: "No pudimos eliminar tu usuario de autenticación.",
+    };
+  }
+
+  try {
+    await supabase.auth.signOut();
+  } catch (signOutError) {
+    console.error("Error signing out deleted user:", signOutError);
+  }
+
+  revalidatePath("/", "layout");
+  redirect("/");
 }

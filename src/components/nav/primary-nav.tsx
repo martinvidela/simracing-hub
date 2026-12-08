@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useFormStatus } from "react-dom";
 import { signOutAction } from "@/actions/auth";
 
 const PRIMARY_NAV_ITEMS = [
@@ -14,6 +15,30 @@ const PRIMARY_NAV_ITEMS = [
 
 function isRouteActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function MobileSignOutButton({
+  onPendingChange,
+}: {
+  onPendingChange: (pending: boolean) => void;
+}) {
+  const { pending } = useFormStatus();
+
+  useEffect(() => {
+    onPendingChange(pending);
+  }, [onPendingChange, pending]);
+
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+      className="flex min-h-[44px] w-full cursor-pointer items-center py-2.5 text-left font-mono text-xs font-semibold uppercase tracking-wider text-muted transition-[transform,opacity,color] duration-150 hover:text-danger active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      {pending ? "Saliendo..." : "Salir"}
+    </button>
+  );
 }
 
 export function DesktopNavLinks() {
@@ -51,6 +76,11 @@ export function MobileNavMenu({
   const menuId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const isSigningOutRef = useRef(false);
+
+  const handleSignOutPendingChange = useCallback((pending: boolean) => {
+    isSigningOutRef.current = pending;
+  }, []);
 
   useEffect(() => {
     if (!isOpen) {
@@ -58,12 +88,16 @@ export function MobileNavMenu({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !isSigningOutRef.current) {
         setIsOpen(false);
       }
     };
 
     const handlePointerDown = (event: PointerEvent) => {
+      if (isSigningOutRef.current) {
+        return;
+      }
+
       const target = event.target;
       if (
         containerRef.current &&
@@ -87,7 +121,11 @@ export function MobileNavMenu({
     <div ref={containerRef} className="md:hidden">
       <button
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => {
+          if (!isSigningOutRef.current) {
+            setIsOpen((prev) => !prev);
+          }
+        }}
         aria-expanded={isOpen}
         aria-controls={menuId}
         aria-label={isOpen ? "Cerrar menú" : "Abrir menú"}
@@ -162,14 +200,14 @@ export function MobileNavMenu({
 
             {isAuthenticated && (
               <li>
-                <form action={signOutAction}>
-                  <button
-                    type="submit"
-                    onClick={() => setIsOpen(false)}
-                    className="flex min-h-[44px] w-full cursor-pointer items-center py-2.5 text-left font-mono text-xs font-semibold uppercase tracking-wider text-muted transition-[transform,opacity,color] duration-150 hover:text-danger active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  >
-                    Salir
-                  </button>
+                <form
+                  action={signOutAction}
+                  onClick={(event) => event.stopPropagation()}
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  <MobileSignOutButton
+                    onPendingChange={handleSignOutPendingChange}
+                  />
                 </form>
               </li>
             )}

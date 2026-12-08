@@ -1,12 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
+import { Suspense } from "react";
 import { DeletePostButton } from "@/components/posts/delete-post-button";
 import { MediaPreview } from "@/components/posts/media-preview";
 import { PollCard } from "@/components/posts/poll-card";
 import { PostAudioPlayer } from "@/components/posts/post-audio-player";
 import { VoteControls } from "@/components/posts/vote-controls";
 import { ReportPostButton } from "@/components/reports/report-post-button";
+import { LiveRadarStrip } from "@/components/streams/live-radar-strip";
 import { prisma } from "@/lib/prisma";
 import { getFeedPosts } from "@/lib/queries/posts";
 import { getReportStatusByPostIds } from "@/lib/queries/reports";
@@ -109,6 +111,10 @@ export async function PostFeedSection({
           {posts.length === 1 ? "post" : "posts"}
         </span>
       </div>
+
+      <Suspense fallback={null}>
+        <LiveRadarStrip />
+      </Suspense>
 
       <nav
         aria-label="Filtrar feed por categoría"

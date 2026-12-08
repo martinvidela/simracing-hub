@@ -11,13 +11,13 @@ const initialState: OnboardingActionState = {};
 type OnboardingFormProps = {
   userEmail: string;
   defaultUsername?: string;
-  defaultTwitchUsername?: string;
+  linkedTwitchUsername?: string | null;
 };
 
 export function OnboardingForm({
   userEmail,
   defaultUsername = "",
-  defaultTwitchUsername = "",
+  linkedTwitchUsername = null,
 }: OnboardingFormProps) {
   const [state, formAction, isPending] = useActionState(
     completeOnboarding,
@@ -58,33 +58,13 @@ export function OnboardingForm({
         )}
       </div>
 
-      <div>
-        <label
-          htmlFor="twitchUsername"
-          className="mb-1.5 block font-mono text-xs uppercase tracking-wider text-fg"
-        >
-          Usuario de Twitch{" "}
-          <span className="font-sans text-[11px] normal-case text-muted">
-            (opcional)
-          </span>
-        </label>
-        <input
-          id="twitchUsername"
-          name="twitchUsername"
-          type="text"
-          maxLength={25}
-          defaultValue={defaultTwitchUsername}
-          placeholder="marto36"
-          className="w-full rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
-        />
-        <p className="mt-1 text-xs text-muted">
-          Dejalo vacío si no hacés streams.
+      <div className="rounded-xl border border-line bg-surface-2 px-4 py-3">
+        <p className="text-xs font-medium text-muted">Twitch</p>
+        <p className="mt-0.5 text-sm text-fg">
+          {linkedTwitchUsername
+            ? `twitch.tv/${linkedTwitchUsername}`
+            : "Sin vincular (podés sincronizarlo luego desde tu perfil)"}
         </p>
-        {state.fieldErrors?.twitchUsername?.[0] && (
-          <p className="mt-1.5 text-xs text-danger">
-            {state.fieldErrors.twitchUsername[0]}
-          </p>
-        )}
       </div>
 
       <div>

@@ -4,16 +4,13 @@ import { connection } from "next/server";
 import { signOutAction } from "@/actions/auth";
 import { OnboardingForm } from "@/components/onboarding/onboarding-form";
 import { prisma } from "@/lib/prisma";
-import { createClient } from "@/lib/supabase/server";
-import { cleanHandle, getTwitchIdentity } from "@/lib/twitch-identity";
+import { cleanHandle } from "@/lib/twitch-identity";
+import { getServerTwitchIdentity } from "@/lib/twitch-sync";
 
 async function OnboardingGate() {
   await connection();
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, identity: twitchIdentity } = await getServerTwitchIdentity();
 
   if (!user) {
     redirect("/login");
@@ -28,11 +25,14 @@ async function OnboardingGate() {
     redirect("/");
   }
 
-  const twitchIdentity = getTwitchIdentity(user);
+  const metadataUsername =
+    typeof user.user_metadata?.simuhub_username === "string"
+      ? cleanHandle(user.user_metadata.simuhub_username) ?? ""
+      : "";
   const defaultUsername = twitchIdentity?.twitchUsername
     ? cleanHandle(twitchIdentity.twitchUsername) ?? ""
-    : "";
-  const defaultTwitchUsername = twitchIdentity?.twitchUsername ?? "";
+    : metadataUsername;
+  const linkedTwitchUsername = twitchIdentity?.twitchUsername ?? null;
 
   return (
     <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-glow backdrop-blur-md sm:p-8">
@@ -62,12 +62,12 @@ async function OnboardingGate() {
       <OnboardingForm
         userEmail={
           user.email ||
-          (defaultTwitchUsername
-            ? `@${defaultTwitchUsername}`
+          (linkedTwitchUsername
+            ? `@${linkedTwitchUsername}`
             : "Piloto autenticado")
         }
         defaultUsername={defaultUsername}
-        defaultTwitchUsername={defaultTwitchUsername}
+        linkedTwitchUsername={linkedTwitchUsername}
       />
     </div>
   );

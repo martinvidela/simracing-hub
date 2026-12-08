@@ -12,6 +12,8 @@ interface ProfileHeaderProps {
   safeAvatarUrl: string | null;
   safeBannerUrl: string | null;
   isOwner: boolean;
+  hasLinkedTwitchIdentity?: boolean;
+  canUnlinkTwitch?: boolean;
   isLive: boolean;
   streamTitle: string | null;
   streamGameName: string | null;
@@ -31,6 +33,8 @@ export function ProfileHeader({
   safeAvatarUrl,
   safeBannerUrl,
   isOwner,
+  hasLinkedTwitchIdentity = false,
+  canUnlinkTwitch = false,
   isLive,
   streamTitle,
   streamGameName,
@@ -95,25 +99,28 @@ export function ProfileHeader({
           <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted">
             {role}
           </span>
-          {isLive && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-live/40 bg-live/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-live">
-              <span className="h-1.5 w-1.5 rounded-full bg-live" />
-              En vivo
-            </span>
+          {isLive && twitchUsername && (
+            <a
+              href={`https://twitch.tv/${twitchUsername}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={
+                streamTitle ??
+                (streamGameName
+                  ? `En vivo: ${streamGameName}`
+                  : "Ver transmisión en Twitch")
+              }
+              className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-red-500 transition-[transform,opacity,background-color] duration-150 hover:bg-red-500/20 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-red-500" />
+              EN VIVO
+            </a>
           )}
         </div>
 
         <p className="min-w-0 whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-fg/90">
           {bio ?? "Todavía no puso nada acá."}
         </p>
-
-        {isLive && (
-          <p className="min-w-0 break-words text-xs text-muted">
-            <span className="font-semibold text-live">En vivo ahora:</span>{" "}
-            {streamTitle ?? "Transmisión en curso"} ·{" "}
-            {streamGameName ?? "iRacing"}
-          </p>
-        )}
 
         {(twitchUsername || iracingName) && (
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-xs">
@@ -160,6 +167,10 @@ export function ProfileHeader({
 
       {isOwner && isEditing && (
         <ProfileAppearanceForm
+          username={username}
+          twitchUsername={twitchUsername}
+          hasLinkedTwitchIdentity={hasLinkedTwitchIdentity}
+          canUnlinkTwitch={canUnlinkTwitch}
           initialBio={bio}
           onClose={() => setIsEditing(false)}
         />

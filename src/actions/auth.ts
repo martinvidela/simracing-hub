@@ -7,6 +7,6 @@ import { createClient } from "@/lib/supabase/server";
 export async function signOutAction(): Promise<void> {
   const supabase = await createClient();
   await supabase.auth.signOut();
-  revalidatePath("/");
-  redirect("/login");
+  revalidatePath("/", "layout");
+  redirect("/");
 }

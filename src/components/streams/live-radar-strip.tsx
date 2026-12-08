@@ -1,6 +1,7 @@
+import Image from "next/image";
 import { connection } from "next/server";
 import { getLiveStreams } from "@/lib/queries/streams";
-import { formatStreamSource } from "@/lib/stream-source";
+import { isSafeHttpUrl } from "@/validators/post";
 
 const TWITCH_USERNAME_REGEX = /^[a-zA-Z0-9_]{3,25}$/;
 
@@ -12,89 +13,66 @@ export async function LiveRadarStrip() {
   await connection();
 
   const liveStreams = await getLiveStreams();
-  const liveCount = liveStreams.length;
+  const visibleStreams = liveStreams.filter((stream) =>
+    isValidTwitchUsername(stream.user.twitchUsername),
+  );
+
+  if (visibleStreams.length === 0) {
+    return null;
+  }
 
   return (
-    <section
-      aria-label="Radar En Vivo"
-      className="w-full max-w-4xl rounded-2xl border border-line bg-surface p-4 shadow-glow"
+    <div
+      aria-label="Canales en vivo en Twitch"
+      className="mb-3 flex min-w-0 items-center gap-2 overflow-x-auto border-b border-line pb-3"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="flex items-center gap-2.5">
-          <span className="relative flex h-2.5 w-2.5">
-            {liveCount > 0 && (
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-live opacity-75 motion-reduce:animate-none" />
-            )}
+      {visibleStreams.map((stream) => {
+        const twitchUsername = stream.user.twitchUsername!;
+        const safeAvatarUrl = isSafeHttpUrl(stream.user.avatarUrl)
+          ? stream.user.avatarUrl
+          : null;
+        const initial = stream.user.username.slice(0, 2).toUpperCase();
+        const gameName = stream.gameName?.trim() || null;
+
+        return (
+          <a
+            key={stream.id}
+            href={`https://twitch.tv/${twitchUsername}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={stream.streamTitle ?? `Ver a @${stream.user.username} en Twitch`}
+            className="inline-flex min-h-[44px] max-w-[260px] shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs transition-[transform,opacity,border-color,background-color] duration-150 hover:border-accent hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+          >
             <span
-              className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
-                liveCount > 0 ? "bg-live" : "bg-muted"
-              }`}
+              aria-hidden="true"
+              className="h-2 w-2 shrink-0 rounded-full bg-red-500"
             />
-          </span>
-          <h2 className="font-mono text-xs font-semibold uppercase tracking-widest text-fg">
-            Radar
-          </h2>
-        </div>
-
-        <p
-          aria-live="polite"
-          className={`font-mono text-sm font-semibold ${
-            liveCount > 0 ? "text-live" : "text-muted"
-          }`}
-        >
-          {liveCount > 0 ? `${liveCount} en vivo` : "Nadie en vivo ahora"}
-        </p>
-
-        {liveCount > 0 && (
-          <ul className="flex flex-wrap items-center gap-2">
-            {liveStreams.map((stream) => {
-              const twitchUsername = stream.user.twitchUsername;
-              const chipClass =
-                "inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-surface-2 px-3 py-1 font-mono text-xs text-fg";
-              const content = (
-                <>
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-live" />
-                  <span className="truncate font-semibold">
-                    @{stream.user.username}
-                  </span>
-                  <span className="truncate text-muted">
-                    {stream.gameName ?? "iRacing"}
-                  </span>
-                  <span className="hidden text-[10px] text-muted sm:inline">
-                    {formatStreamSource(stream.source)}
-                  </span>
-                </>
-              );
-
-              return (
-                <li key={stream.id} className="min-w-0">
-                  {isValidTwitchUsername(twitchUsername) ? (
-                    <a
-                      href={`https://twitch.tv/${twitchUsername}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={stream.streamTitle ?? "Transmisión en curso"}
-                      className={`${chipClass} transition hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
-                    >
-                      {content}
-                      <span aria-hidden="true" className="text-accent">
-                        ↗
-                      </span>
-                    </a>
-                  ) : (
-                    <span
-                      title={stream.streamTitle ?? "Transmisión en curso"}
-                      className={chipClass}
-                    >
-                      {content}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    </section>
+            {safeAvatarUrl ? (
+              <Image
+                src={safeAvatarUrl}
+                alt=""
+                width={20}
+                height={20}
+                unoptimized
+                className="h-5 w-5 shrink-0 rounded-full object-cover"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[9px] font-bold text-fg"
+              >
+                {initial}
+              </span>
+            )}
+            <span className="truncate font-medium text-fg">
+              @{stream.user.username}
+            </span>
+            {gameName && (
+              <span className="truncate text-muted">· {gameName}</span>
+            )}
+          </a>
+        );
+      })}
+    </div>
   );
 }

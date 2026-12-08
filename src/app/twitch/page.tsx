@@ -1,121 +1,240 @@
+import Image from "next/image";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { StreamStatusForm } from "@/components/streams/stream-status-form";
-import { SyncTwitchButton } from "@/components/streams/sync-twitch-button";
-import { prisma } from "@/lib/prisma";
-import { formatStreamSource } from "@/lib/stream-source";
-import { createClient } from "@/lib/supabase/server";
+import { getTwitchDirectory } from "@/lib/queries/streams";
+import { isSafeHttpUrl } from "@/validators/post";
 
-async function TwitchGate() {
+const TWITCH_USERNAME_REGEX = /^[a-zA-Z0-9_]{3,25}$/;
+
+function isValidTwitchUsername(username: string | null): username is string {
+  return username !== null && TWITCH_USERNAME_REGEX.test(username);
+}
+
+async function TwitchDirectoryGate() {
   await connection();
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { liveChannels, restChannels } = await getTwitchDirectory();
 
-  if (!user) {
-    return (
-      <section className="w-full max-w-3xl rounded-2xl border border-line bg-surface p-6 shadow-glow sm:p-8">
-        <p className="font-mono text-xs uppercase tracking-widest text-accent">
-          Twitch // Acceso requerido
-        </p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-fg">
-          Iniciá sesión para configurar tu stream
-        </h1>
-        <p className="mt-2 text-sm text-muted">
-          Necesitás una cuenta de SimuHub para avisar cuando salís en vivo o
-          sincronizar tu canal de Twitch.
-        </p>
-        <Link
-          href="/login"
-          className="mt-5 inline-flex items-center justify-center rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent transition hover:bg-accent/85 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-bg"
-        >
-          Ir a Login / Registro
-        </Link>
-      </section>
-    );
-  }
-
-  const profile = await prisma.profile.findUnique({
-    where: { id: user.id },
-    select: {
-      username: true,
-      twitchUsername: true,
-      streamStatus: {
-        select: {
-          isLive: true,
-          streamTitle: true,
-          gameName: true,
-          source: true,
-        },
-      },
-    },
-  });
-
-  if (!profile) {
-    redirect("/onboarding");
-  }
-
-  const status = profile.streamStatus;
-  const isLive = status?.isLive ?? false;
+  const validLiveChannels = liveChannels.filter((channel) =>
+    isValidTwitchUsername(channel.twitchUsername),
+  );
+  const validRestChannels = restChannels.filter((channel) =>
+    isValidTwitchUsername(channel.twitchUsername),
+  );
 
   return (
-    <section className="w-full max-w-3xl rounded-2xl border border-line bg-surface p-6 shadow-glow sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
-        <div>
-          <p className="font-mono text-xs uppercase tracking-widest text-accent">
-            Twitch // Configuración de stream
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-fg">
-            @{profile.username}
-          </h1>
-        </div>
+    <div className="animate-enter w-full max-w-2xl min-w-0 space-y-8">
+      <header className="border-b border-line pb-4">
+        <h1 className="text-2xl font-bold tracking-tight text-fg sm:text-3xl">
+          Canales de Twitch
+        </h1>
+        <p className="mt-1 text-sm text-muted">
+          Canales del paddock con detección automática de transmisiones.
+        </p>
+      </header>
 
-        <div className="flex flex-col items-start gap-1 sm:items-end">
-          <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-2 px-3 py-1 font-mono text-xs text-fg">
+      <section aria-label="En vivo ahora" className="min-w-0 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
             <span
-              className={`h-2 w-2 rounded-full ${isLive ? "bg-live" : "bg-muted"}`}
+              aria-hidden="true"
+              className="h-2 w-2 rounded-full bg-red-500"
             />
-            {isLive ? "EN VIVO" : "OFFLINE"} ·{" "}
-            {formatStreamSource(status?.source)}
-          </span>
-          <span className="font-mono text-[11px] text-muted">
-            {profile.twitchUsername
-              ? `Canal: @${profile.twitchUsername}`
-              : "Sin canal de Twitch vinculado"}
-          </span>
+            En vivo ahora
+          </h2>
+          {validLiveChannels.length > 0 && (
+            <span className="font-mono text-xs tabular-nums text-muted">
+              {validLiveChannels.length}
+            </span>
+          )}
         </div>
-      </div>
 
-      <StreamStatusForm
-        initialIsLive={isLive}
-        initialStreamTitle={status?.streamTitle ?? null}
-        initialGameName={status?.gameName ?? "iRacing"}
-      />
+        {validLiveChannels.length === 0 ? (
+          <p className="border-t border-b border-line py-6 text-sm text-muted">
+            No hay canales transmitiendo en este momento.
+          </p>
+        ) : (
+          <ul className="border-t border-line">
+            {validLiveChannels.map((channel) => {
+              const twitchUsername = channel.twitchUsername!;
+              const safeAvatarUrl = isSafeHttpUrl(channel.avatarUrl)
+                ? channel.avatarUrl
+                : null;
+              const initial = channel.username.slice(0, 2).toUpperCase();
+              const streamTitle =
+                channel.streamStatus?.streamTitle?.trim() || null;
+              const gameName = channel.streamStatus?.gameName?.trim() || null;
 
-      <SyncTwitchButton hasTwitchUsername={Boolean(profile.twitchUsername)} />
-    </section>
+              return (
+                <li
+                  key={channel.id}
+                  className="min-w-0 border-b border-line py-4"
+                >
+                  <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex min-w-0 items-start gap-3">
+                      {safeAvatarUrl ? (
+                        <Image
+                          src={safeAvatarUrl}
+                          alt={channel.username}
+                          width={36}
+                          height={36}
+                          unoptimized
+                          className="mt-0.5 h-9 w-9 shrink-0 rounded-full object-cover"
+                        />
+                      ) : (
+                        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-bold text-fg">
+                          {initial}
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <Link
+                            href={`/u/${channel.username}`}
+                            className="truncate text-sm font-semibold text-fg transition-colors hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          >
+                            @{channel.username}
+                          </Link>
+                          <span className="inline-flex items-center gap-1 rounded-full border border-red-500/40 bg-red-500/10 px-2 py-0.5 text-[11px] font-semibold text-red-500">
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 rounded-full bg-red-500"
+                            />
+                            EN VIVO
+                          </span>
+                          {gameName && (
+                            <span className="truncate text-xs text-muted">
+                              {gameName}
+                            </span>
+                          )}
+                        </div>
+
+                        {streamTitle && (
+                          <p className="min-w-0 break-words text-sm text-fg/90">
+                            {streamTitle}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <a
+                      href={`https://twitch.tv/${twitchUsername}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-accent px-3.5 py-2 text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:rounded-lg"
+                    >
+                      twitch.tv/{twitchUsername} ↗
+                    </a>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Canales vinculados" className="min-w-0 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-fg">
+            Canales vinculados del paddock
+          </h2>
+          {validRestChannels.length > 0 && (
+            <span className="font-mono text-xs tabular-nums text-muted">
+              {validRestChannels.length}
+            </span>
+          )}
+        </div>
+
+        {validRestChannels.length === 0 ? (
+          <p className="border-t border-b border-line py-6 text-sm text-muted">
+            {validLiveChannels.length > 0
+              ? "Todos los canales vinculados están transmitiendo en este momento."
+              : "Todavía no hay canales de Twitch vinculados en la comunidad."}
+          </p>
+        ) : (
+          <ul className="border-t border-line">
+            {validRestChannels.map((channel) => {
+              const twitchUsername = channel.twitchUsername!;
+              const safeAvatarUrl = isSafeHttpUrl(channel.avatarUrl)
+                ? channel.avatarUrl
+                : null;
+              const initial = channel.username.slice(0, 2).toUpperCase();
+
+              return (
+                <li
+                  key={channel.id}
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-line py-3"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    {safeAvatarUrl ? (
+                      <Image
+                        src={safeAvatarUrl}
+                        alt={channel.username}
+                        width={32}
+                        height={32}
+                        unoptimized
+                        className="h-8 w-8 shrink-0 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-bold text-fg">
+                        {initial}
+                      </div>
+                    )}
+
+                    <div className="min-w-0">
+                      <Link
+                        href={`/u/${channel.username}`}
+                        className="block truncate text-sm font-medium text-fg transition-colors hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        @{channel.username}
+                      </Link>
+                      {channel.iracingName && (
+                        <p className="truncate text-xs text-muted">
+                          {channel.iracingName}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <a
+                    href={`https://twitch.tv/${twitchUsername}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[44px] shrink-0 items-center text-xs font-medium text-muted transition-colors hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+                  >
+                    twitch.tv/{twitchUsername} ↗
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }
 
 function TwitchSkeleton() {
   return (
-    <div className="w-full max-w-3xl animate-pulse rounded-2xl border border-line bg-surface p-8">
-      <div className="h-6 w-56 rounded bg-surface-2" />
-      <div className="mt-6 h-40 w-full rounded-xl bg-surface-2" />
-      <div className="mt-4 h-14 w-full rounded-xl bg-surface-2" />
+    <div className="w-full max-w-2xl animate-pulse space-y-6">
+      <div className="border-b border-line pb-4">
+        <div className="h-7 w-48 rounded bg-surface" />
+        <div className="mt-2 h-4 w-72 rounded bg-surface" />
+      </div>
+      <div className="space-y-3 border-t border-line pt-4">
+        <div className="h-12 w-full rounded bg-surface" />
+        <div className="h-12 w-full rounded bg-surface" />
+      </div>
     </div>
   );
 }
 
 export default function TwitchPage() {
   return (
-    <main className="flex flex-1 flex-col items-center px-4 py-8">
+    <main className="flex flex-1 flex-col items-center px-3 py-6 sm:px-4 sm:py-8">
       <Suspense fallback={<TwitchSkeleton />}>
-        <TwitchGate />
+        <TwitchDirectoryGate />
       </Suspense>
     </main>
   );

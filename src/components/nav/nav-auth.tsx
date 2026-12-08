@@ -23,7 +23,7 @@ export async function NavAuth() {
           <span className="sm:hidden">Entrar</span>
           <span className="hidden sm:inline">Iniciar sesión</span>
         </Link>
-        <MobileNavMenu isAuthenticated={false} />
+        <MobileNavMenu key="guest" isAuthenticated={false} />
       </div>
     );
   }
@@ -42,7 +42,7 @@ export async function NavAuth() {
         >
           Perfil
         </Link>
-        <MobileNavMenu isAuthenticated />
+        <MobileNavMenu key="auth-onboarding" isAuthenticated />
       </div>
     );
   }
@@ -66,7 +66,7 @@ export async function NavAuth() {
         </button>
       </form>
 
-      <MobileNavMenu isAuthenticated />
+      <MobileNavMenu key="auth" isAuthenticated />
     </div>
   );
 }

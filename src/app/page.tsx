@@ -4,9 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { CreatePostForm } from "@/components/posts/create-post-form";
 import { PostFeedSection } from "@/components/posts/post-feed-section";
-import { LiveRadarStrip } from "@/components/streams/live-radar-strip";
 import { prisma } from "@/lib/prisma";
-import { formatStreamSource } from "@/lib/stream-source";
 import { createClient } from "@/lib/supabase/server";
 
 async function HomeGate() {
@@ -28,7 +26,7 @@ async function HomeGate() {
         </h1>
         <p className="mt-3 max-w-xl text-base leading-relaxed text-muted">
           Clips, incidentes y setups de la comunidad simracing. Iniciá sesión o
-          registrate para publicar, votar y avisar cuando salís en vivo.
+          registrate para publicar, votar y conectar tu Twitch.
         </p>
 
         <div className="mt-6">
@@ -48,9 +46,6 @@ async function HomeGate() {
     select: {
       username: true,
       role: true,
-      streamStatus: {
-        select: { isLive: true, source: true },
-      },
     },
   });
 
@@ -58,33 +53,15 @@ async function HomeGate() {
     redirect("/onboarding");
   }
 
-  const isLive = profile.streamStatus?.isLive ?? false;
-
   return (
-    <section className="animate-enter w-full max-w-4xl min-w-0 space-y-3">
-      <div className="flex flex-col items-start gap-3 rounded-2xl border border-line bg-surface px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-          <span className="truncate font-semibold text-fg">
-            @{profile.username}
-          </span>
-          <span className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-muted">
-            {profile.role}
-          </span>
-        </div>
-
-        <Link
-          href="/twitch"
-          className="inline-flex min-h-[44px] max-w-full flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-surface active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:rounded-lg"
-        >
-          <span
-            className={`h-2 w-2 shrink-0 rounded-full ${isLive ? "bg-live" : "bg-muted"}`}
-          />
-          <span>
-            {isLive ? "EN VIVO" : "OFFLINE"} ·{" "}
-            {formatStreamSource(profile.streamStatus?.source)}
-          </span>
-          <span className="text-muted">Configurar →</span>
-        </Link>
+    <section className="animate-enter w-full max-w-2xl min-w-0 space-y-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 px-1">
+        <span className="truncate font-semibold text-fg">
+          @{profile.username}
+        </span>
+        <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted">
+          {profile.role}
+        </span>
       </div>
 
       <CreatePostForm />
@@ -92,23 +69,11 @@ async function HomeGate() {
   );
 }
 
-function LiveRadarSkeleton() {
-  return (
-    <div className="w-full max-w-4xl animate-pulse rounded-2xl border border-line bg-surface p-4">
-      <div className="h-4 w-40 rounded bg-surface-2" />
-      <div className="mt-3 flex gap-2">
-        <div className="h-8 w-32 rounded-full bg-surface-2" />
-        <div className="h-8 w-28 rounded-full bg-surface-2" />
-      </div>
-    </div>
-  );
-}
-
 function HomeSkeleton() {
   return (
-    <div className="w-full max-w-4xl animate-pulse rounded-2xl border border-line bg-surface p-5">
-      <div className="h-6 w-44 rounded bg-surface-2" />
-      <div className="mt-4 h-10 w-full rounded-xl bg-surface-2" />
+    <div className="w-full max-w-2xl animate-pulse space-y-3">
+      <div className="h-5 w-36 rounded bg-surface" />
+      <div className="h-24 w-full rounded-2xl bg-surface" />
     </div>
   );
 }
@@ -139,10 +104,6 @@ function PostFeedSkeleton() {
 export default function HomePage(props: PageProps<"/">) {
   return (
     <main className="flex flex-1 flex-col items-center gap-5 px-3 py-6 sm:px-4 sm:py-8">
-      <Suspense fallback={<LiveRadarSkeleton />}>
-        <LiveRadarStrip />
-      </Suspense>
-
       <Suspense fallback={<HomeSkeleton />}>
         <HomeGate />
       </Suspense>
