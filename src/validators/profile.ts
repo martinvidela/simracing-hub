@@ -36,3 +36,32 @@ export const onboardingProfileSchema = z.object({
 });
 
 export type OnboardingProfileInput = z.infer<typeof onboardingProfileSchema>;
+
+export const updateProfileCustomizationSchema = z.object({
+  bio: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .max(280, "La bio no puede superar los 280 caracteres.")
+      .optional(),
+  ),
+});
+
+export type UpdateProfileCustomizationInput = z.infer<
+  typeof updateProfileCustomizationSchema
+>;
+
+export const createProfileCommentSchema = z.object({
+  profileId: z.string().uuid("Identificador de perfil inválido."),
+  body: z
+    .string({
+      error: "Escribí un mensaje para el muro.",
+    })
+    .trim()
+    .min(1, "El mensaje no puede estar vacío.")
+    .max(400, "El mensaje no puede superar los 400 caracteres."),
+});
+
+export type CreateProfileCommentInput = z.infer<
+  typeof createProfileCommentSchema
+>;

@@ -103,9 +103,12 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
             )}
 
             <div>
-              <p className="text-sm font-semibold text-fg">
+              <Link
+                href={`/u/${post.author.username}`}
+                className="text-sm font-semibold text-fg transition hover:text-accent"
+              >
                 @{post.author.username}
-              </p>
+              </Link>
               {post.author.iracingName && (
                 <p className="font-mono text-xs text-muted">
                   {post.author.iracingName}

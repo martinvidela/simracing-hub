@@ -42,9 +42,9 @@ export async function NavAuth() {
   return (
     <div className="flex items-center gap-2">
       <Link
-        href="/twitch"
-        className="hidden rounded-lg border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs text-fg transition hover:border-accent sm:inline-flex"
-        title="Tu perfil y estado de stream"
+        href={`/u/${profile.username}`}
+        className="rounded-lg border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs text-fg transition hover:border-accent"
+        title="Ver mi perfil público"
       >
         @{profile.username}
       </Link>

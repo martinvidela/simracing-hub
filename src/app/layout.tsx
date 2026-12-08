@@ -65,6 +65,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               >
                 Comisarios
               </Link>
+
+              <Link
+                href="/news"
+                className="font-mono text-xs font-semibold uppercase tracking-wider text-muted transition hover:text-fg"
+              >
+                News
+              </Link>
             </div>
 
             <div className="flex items-center gap-2">

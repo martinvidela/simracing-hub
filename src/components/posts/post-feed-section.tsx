@@ -162,9 +162,12 @@ export async function PostFeedSection({
                     )}
 
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-fg">
+                      <Link
+                        href={`/u/${post.author.username}`}
+                        className="text-sm font-semibold text-fg transition hover:text-accent"
+                      >
                         @{post.author.username}
-                      </p>
+                      </Link>
                       {post.author.iracingName && (
                         <p className="font-mono text-[11px] text-muted">
                           {post.author.iracingName}
