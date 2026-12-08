@@ -114,7 +114,7 @@ async function PublicProfileGate({
   };
 
   return (
-    <div className="w-full max-w-4xl min-w-0 space-y-6">
+    <div className="w-full max-w-4xl min-w-0 space-y-4 sm:space-y-6">
       <ProfileHeader
         username={profile.username}
         role={profile.role}
@@ -132,8 +132,8 @@ async function PublicProfileGate({
         counts={counts}
       />
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0 space-y-8">
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-6 sm:space-y-8">
           <ProfileActivityTabs
             posts={serializedPosts}
             comments={serializedComments}
@@ -235,7 +235,7 @@ function PublicProfileSkeleton() {
 
 export default function PublicProfilePage(props: PageProps<"/u/[username]">) {
   return (
-    <main className="flex flex-1 flex-col items-center px-3 py-6 sm:px-4 sm:py-8">
+    <main className="flex flex-1 flex-col items-center px-3.5 py-3.5 sm:px-6 sm:py-8">
       <Suspense fallback={<PublicProfileSkeleton />}>
         <PublicProfileGate
           paramsPromise={props.params}

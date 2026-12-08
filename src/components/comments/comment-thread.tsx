@@ -27,8 +27,8 @@ function CommentAuthorHeader({ comment }: { comment: PostCommentItem }) {
   const initial = comment.author.username.slice(0, 2).toUpperCase();
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex items-center gap-2.5">
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
         {safeAvatarUrl ? (
           <Image
             src={safeAvatarUrl}
@@ -44,12 +44,12 @@ function CommentAuthorHeader({ comment }: { comment: PostCommentItem }) {
           </div>
         )}
 
-        <span className="text-sm font-semibold text-fg">
+        <span className="min-w-0 truncate text-sm font-semibold text-fg">
           @{comment.author.username}
         </span>
 
         {comment.author.iracingName && (
-          <span className="font-mono text-[11px] text-muted">
+          <span className="hidden truncate font-mono text-[11px] text-muted sm:inline">
             {comment.author.iracingName}
           </span>
         )}
@@ -57,7 +57,7 @@ function CommentAuthorHeader({ comment }: { comment: PostCommentItem }) {
 
       <time
         dateTime={new Date(comment.createdAt).toISOString()}
-        className="font-mono text-[11px] text-muted"
+        className="shrink-0 font-mono text-[11px] text-muted"
       >
         {commentDateFormatter.format(new Date(comment.createdAt))}
       </time>
@@ -90,29 +90,29 @@ export function CommentThread({
         return (
           <li
             key={comment.id}
-            className="rounded-xl border border-line bg-surface-2 p-4 sm:p-5"
+            className="min-w-0 rounded-xl border border-line bg-surface-2 p-3.5 sm:p-5"
           >
             <CommentAuthorHeader comment={comment} />
 
-            <p className="mt-2.5 whitespace-pre-line break-words text-sm leading-relaxed text-fg">
+            <p className="mt-2 min-w-0 whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-fg sm:mt-2.5">
               {comment.content}
             </p>
 
-            <div className="mt-3 flex items-center justify-between gap-2">
+            <div className="mt-2 flex items-center justify-between gap-2 sm:mt-3">
               {isAuthenticated ? (
                 <button
                   type="button"
                   onClick={() =>
                     setReplyingToId(isReplying ? null : comment.id)
                   }
-                  className="font-mono text-xs font-semibold text-accent transition hover:text-fg"
+                  className="inline-flex min-h-[40px] cursor-pointer items-center font-mono text-xs font-semibold text-accent transition hover:text-fg sm:min-h-0"
                 >
                   {isReplying ? "Cerrar respuesta" : "Responder"}
                 </button>
               ) : (
                 <Link
                   href="/login"
-                  className="font-mono text-xs text-muted transition hover:text-accent"
+                  className="inline-flex min-h-[40px] items-center font-mono text-xs text-muted transition hover:text-accent sm:min-h-0"
                 >
                   Iniciá sesión para responder
                 </Link>
@@ -127,7 +127,7 @@ export function CommentThread({
             </div>
 
             {isReplying && isAuthenticated && (
-              <div className="mt-4 border-l-2 border-accent pl-4">
+              <div className="mt-3 border-l-2 border-accent pl-2.5 sm:mt-4 sm:pl-4">
                 <CommentForm
                   postId={postId}
                   parentId={comment.id}
@@ -139,14 +139,14 @@ export function CommentThread({
             )}
 
             {comment.replies.length > 0 && (
-              <ul className="mt-4 space-y-3 border-l-2 border-accent/45 pl-4">
+              <ul className="mt-3 space-y-2.5 border-l-2 border-accent/45 pl-2.5 sm:mt-4 sm:space-y-3 sm:pl-4">
                 {comment.replies.map((reply) => (
                   <li
                     key={reply.id}
-                    className="rounded-xl border border-line bg-surface-2 p-3.5"
+                    className="min-w-0 rounded-xl border border-line bg-surface-2 p-3 sm:p-3.5"
                   >
                     <CommentAuthorHeader comment={reply} />
-                    <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-fg">
+                    <p className="mt-2 min-w-0 whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-fg">
                       {reply.content}
                     </p>
                   </li>

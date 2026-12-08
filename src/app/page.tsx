@@ -17,22 +17,22 @@ async function HomeGate() {
 
   if (!user) {
     return (
-      <section className="animate-enter w-full max-w-4xl min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-glow sm:p-8">
+      <section className="animate-enter w-full max-w-4xl min-w-0 rounded-xl border border-line bg-surface p-4 shadow-glow sm:rounded-2xl sm:p-8">
         <p className="font-mono text-xs uppercase tracking-widest text-muted">
           Telemetry // Community
         </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-fg sm:text-4xl">
+        <h1 className="mt-1.5 text-xl font-bold tracking-tight text-fg sm:mt-2 sm:text-3xl">
           SimuHub
         </h1>
-        <p className="mt-3 max-w-xl text-base leading-relaxed text-muted">
+        <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted sm:mt-3 sm:text-base">
           Clips, incidentes y setups de la comunidad simracing. Iniciá sesión o
           registrate para publicar, votar y conectar tu Twitch.
         </p>
 
-        <div className="mt-6">
+        <div className="mt-4 sm:mt-6">
           <Link
             href="/login"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-accent px-6 py-3 text-sm font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg sm:px-6 sm:py-3"
           >
             Ir a Login / Registro
           </Link>
@@ -54,12 +54,12 @@ async function HomeGate() {
   }
 
   return (
-    <section className="animate-enter w-full max-w-2xl min-w-0 space-y-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-2 px-1">
-        <span className="truncate font-semibold text-fg">
+    <section className="animate-enter w-full max-w-2xl min-w-0 space-y-2.5 sm:space-y-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 px-0.5">
+        <span className="truncate text-sm font-semibold text-fg sm:text-base">
           @{profile.username}
         </span>
-        <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-medium text-muted">
+        <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">
           {profile.role}
         </span>
       </div>
@@ -103,7 +103,7 @@ function PostFeedSkeleton() {
 
 export default function HomePage(props: PageProps<"/">) {
   return (
-    <main className="flex flex-1 flex-col items-center gap-5 px-3 py-6 sm:px-4 sm:py-8">
+    <main className="flex flex-1 flex-col items-center gap-3.5 px-3.5 py-3.5 sm:gap-5 sm:px-6 sm:py-8">
       <Suspense fallback={<HomeSkeleton />}>
         <HomeGate />
       </Suspense>

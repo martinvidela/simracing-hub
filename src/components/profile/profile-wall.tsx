@@ -88,7 +88,7 @@ export function ProfileWall({
     <section
       id="muro"
       aria-labelledby="profile-wall-heading"
-      className="min-w-0 scroll-mt-20 border-t border-line pt-6"
+      className="min-w-0 scroll-mt-16 border-t border-line pt-4 sm:scroll-mt-20 sm:pt-6"
     >
       <div className="flex items-baseline gap-2">
         <h2
@@ -140,7 +140,7 @@ export function ProfileWall({
             maxLength={400}
             aria-label="Escribir firma en el muro"
             placeholder="Dejá una firma en el muro..."
-            className="min-h-[44px] w-full resize-y rounded-lg border border-line bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+            className="min-h-[44px] w-full resize-y rounded-lg border border-line bg-bg px-3.5 py-2.5 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:text-sm"
           />
 
           {state.fieldErrors?.body?.[0] && (
@@ -191,7 +191,7 @@ export function ProfileWall({
             return (
               <li
                 key={comment.id}
-                className="min-w-0 border-b border-line py-3.5"
+                className="min-w-0 border-b border-line py-3 sm:py-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-1 items-center gap-2">

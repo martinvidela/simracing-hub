@@ -326,7 +326,7 @@ export function ProfileAppearanceForm({
             value={bio}
             onChange={(event) => setBio(event.target.value)}
             placeholder="Contá qué categorías corrés, tu setup o lo que quieras..."
-            className="w-full resize-y rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+            className="w-full resize-y rounded-xl border border-line bg-bg px-3.5 py-2.5 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:text-sm"
           />
         </div>
 
@@ -346,7 +346,7 @@ export function ProfileAppearanceForm({
               name="avatar"
               type="file"
               accept="image/jpeg,image/png,image/webp"
-              className="block w-full rounded-xl border border-line bg-bg px-3 py-2 text-xs text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-fg hover:file:bg-accent hover:file:text-on-accent"
+              className="block min-h-[44px] w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-fg hover:file:bg-accent hover:file:text-on-accent sm:min-h-0 sm:text-xs"
             />
           </div>
 
@@ -365,7 +365,7 @@ export function ProfileAppearanceForm({
               name="banner"
               type="file"
               accept="image/jpeg,image/png,image/webp"
-              className="block w-full rounded-xl border border-line bg-bg px-3 py-2 text-xs text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-fg hover:file:bg-accent hover:file:text-on-accent"
+              className="block min-h-[44px] w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-fg hover:file:bg-accent hover:file:text-on-accent sm:min-h-0 sm:text-xs"
             />
           </div>
         </div>
@@ -427,9 +427,9 @@ export function ProfileAppearanceForm({
             closeDeleteModal();
           }
         }}
-        className="m-auto w-[calc(100%-1.5rem)] max-w-md rounded-2xl border border-line bg-surface p-0 text-fg shadow-glow backdrop:bg-black/60"
+        className="m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-fg shadow-glow backdrop:bg-black/60"
       >
-        <div className="space-y-4 p-5 sm:p-6">
+        <div className="space-y-4 p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6">
           <div className="space-y-1">
             <h3
               id={deleteTitleId}
@@ -462,7 +462,7 @@ export function ProfileAppearanceForm({
                 value={deleteConfirmation}
                 onChange={(event) => setDeleteConfirmation(event.target.value)}
                 placeholder={username}
-                className="min-h-[44px] w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-danger focus:outline-none focus:ring-2 focus:ring-danger/40 disabled:opacity-60"
+                className="min-h-[44px] w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-base text-fg placeholder:text-muted/70 focus:border-danger focus:outline-none focus:ring-2 focus:ring-danger/40 disabled:opacity-60 sm:text-sm"
               />
             </div>
 

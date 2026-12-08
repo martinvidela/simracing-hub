@@ -93,6 +93,7 @@ model Post {
   category          PostCategory
   mediaUrl          String?      @map("media_url")
   mediaThumbnailUrl String?      @map("media_thumbnail_url")
+  imageUrl          String?      @map("image_url")
   audioUrl          String?      @map("audio_url")
   audioDurationSec  Int?         @map("audio_duration_sec")
   score             Int          @default(0)

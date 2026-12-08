@@ -104,7 +104,7 @@ export function PollCard({ postId, poll, isAuthenticated }: PollCardProps) {
                 onClick={() => handleOptionClick(option.id)}
                 disabled={isPending}
                 aria-pressed={isSelected}
-                className={`relative flex h-10 min-h-[44px] w-full cursor-pointer items-center overflow-hidden rounded-md px-3 text-left transition-[transform,opacity,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-75 sm:min-h-0 ${
+                className={`relative flex min-h-[42px] w-full cursor-pointer items-center overflow-hidden rounded-md px-3 py-1.5 text-left transition-[transform,opacity,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-75 sm:h-10 sm:min-h-0 sm:py-0 ${
                   isSelected
                     ? "bg-surface-2 ring-1 ring-inset ring-accent"
                     : "bg-surface-2/70 hover:bg-surface-2"

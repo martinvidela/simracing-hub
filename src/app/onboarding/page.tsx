@@ -35,13 +35,13 @@ async function OnboardingGate() {
   const linkedTwitchUsername = twitchIdentity?.twitchUsername ?? null;
 
   return (
-    <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-glow backdrop-blur-md sm:p-8">
-      <div className="mb-6 flex items-start justify-between gap-4 border-b border-line pb-4">
-        <div>
+    <div className="w-full max-w-lg rounded-xl border border-line bg-surface p-4 shadow-glow backdrop-blur-md sm:rounded-2xl sm:p-8">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3.5 sm:mb-6 sm:gap-4 sm:pb-4">
+        <div className="min-w-0">
           <p className="font-mono text-xs uppercase tracking-widest text-accent">
             Driver Registration
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-fg">
+          <h1 className="mt-1 text-lg font-bold tracking-tight text-fg sm:text-2xl">
             Configurá tu perfil de piloto
           </h1>
           <p className="mt-1 text-sm text-muted">
@@ -52,7 +52,7 @@ async function OnboardingGate() {
         <form action={signOutAction}>
           <button
             type="submit"
-            className="rounded-lg border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs text-fg transition hover:border-accent hover:text-fg"
+            className="inline-flex min-h-[40px] cursor-pointer items-center rounded-lg border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs text-fg transition hover:border-accent hover:text-fg sm:min-h-0"
           >
             Salir
           </button>
@@ -87,7 +87,7 @@ function OnboardingSkeleton() {
 
 export default function OnboardingPage() {
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-12">
+    <main className="flex flex-1 items-center justify-center px-3.5 py-6 sm:px-6 sm:py-12">
       <Suspense fallback={<OnboardingSkeleton />}>
         <OnboardingGate />
       </Suspense>

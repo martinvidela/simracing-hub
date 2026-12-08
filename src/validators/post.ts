@@ -60,6 +60,44 @@ export const postAudioFileSchema = z.object({
   }),
 });
 
+export const MAX_POST_IMAGE_BYTES = 5 * 1024 * 1024;
+
+export const ALLOWED_POST_IMAGE_MIME_TO_EXT = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+} as const;
+
+export type AllowedPostImageMime = keyof typeof ALLOWED_POST_IMAGE_MIME_TO_EXT;
+
+const ALLOWED_POST_IMAGE_MIMES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+] as const satisfies readonly AllowedPostImageMime[];
+
+export function normalizePostImageMime(
+  rawMime: string,
+): AllowedPostImageMime | null {
+  const baseMime = rawMime.split(";")[0]?.trim().toLowerCase() ?? "";
+  return ALLOWED_POST_IMAGE_MIMES.find((mime) => mime === baseMime) ?? null;
+}
+
+export const postImageFileSchema = z.object({
+  size: z
+    .number({
+      error: "El tamaño de la imagen no es válido.",
+    })
+    .int()
+    .min(1, "La imagen está vacía.")
+    .max(MAX_POST_IMAGE_BYTES, "La imagen no puede pesar más de 5 MB."),
+  mime: z.enum(ALLOWED_POST_IMAGE_MIMES, {
+    error: "Formato no compatible. Usá JPG, PNG, WEBP o GIF.",
+  }),
+});
+
 function parseOptionalAudioDuration(value: unknown): unknown {
   if (value === undefined || value === null) {
     return undefined;

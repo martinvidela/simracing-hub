@@ -9,6 +9,7 @@ import { DeletePostButton } from "@/components/posts/delete-post-button";
 import { MediaPreview } from "@/components/posts/media-preview";
 import { PollCard } from "@/components/posts/poll-card";
 import { PostAudioPlayer } from "@/components/posts/post-audio-player";
+import { PostImage } from "@/components/posts/post-image";
 import { VoteControls } from "@/components/posts/vote-controls";
 import { ReportPostButton } from "@/components/reports/report-post-button";
 import { prisma } from "@/lib/prisma";
@@ -71,23 +72,23 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
   const initial = post.author.username.slice(0, 2).toUpperCase();
 
   return (
-    <div className="w-full max-w-4xl space-y-6">
-      <div className="flex items-center justify-between gap-4">
+    <div className="w-full max-w-4xl min-w-0 space-y-4 sm:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 font-mono text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent-soft"
+          className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-surface px-3 py-1.5 font-mono text-xs font-semibold text-fg transition hover:border-accent hover:bg-accent-soft sm:min-h-0 sm:px-4 sm:py-2"
         >
           ← Volver al feed
         </Link>
 
-        <span className="font-mono text-[11px] uppercase tracking-widest text-muted">
+        <span className="truncate font-mono text-[11px] uppercase tracking-widest text-muted">
           THREAD // {post.id.slice(0, 8)}
         </span>
       </div>
 
-      <article className="rounded-2xl border border-line bg-surface p-6 shadow-glow backdrop-blur-md sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-          <div className="flex items-center gap-3">
+      <article className="min-w-0 rounded-xl border border-line bg-surface p-4 shadow-glow backdrop-blur-md sm:rounded-2xl sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-line pb-3.5 sm:items-center sm:gap-3 sm:pb-4">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             {safeAvatarUrl ? (
               <Image
                 src={safeAvatarUrl}
@@ -95,31 +96,31 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
                 width={40}
                 height={40}
                 unoptimized
-                className="h-10 w-10 shrink-0 rounded-full border border-accent/60 object-cover"
+                className="h-9 w-9 shrink-0 rounded-full border border-accent/60 object-cover sm:h-10 sm:w-10"
               />
             ) : (
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-accent/60 bg-surface-2 font-mono text-xs font-bold text-fg">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-accent/60 bg-surface-2 font-mono text-xs font-bold text-fg sm:h-10 sm:w-10">
                 {initial}
               </div>
             )}
 
-            <div>
+            <div className="min-w-0 flex-1">
               <Link
                 href={`/u/${post.author.username}`}
-                className="text-sm font-semibold text-fg transition hover:text-accent"
+                className="block truncate text-sm font-semibold text-fg transition hover:text-accent"
               >
                 @{post.author.username}
               </Link>
               {post.author.iracingName && (
-                <p className="font-mono text-xs text-muted">
+                <p className="truncate font-mono text-xs text-muted">
                   {post.author.iracingName}
                 </p>
               )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <span className="rounded-md border border-accent/50 bg-accent-soft px-3 py-1 font-mono text-xs font-semibold uppercase text-fg">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <span className="rounded-md border border-accent/50 bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-fg sm:px-3 sm:py-1 sm:text-xs">
               {POST_CATEGORY_LABELS[post.category]}
             </span>
             <time
@@ -134,12 +135,12 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
           </div>
         </div>
 
-        <h1 className="mt-5 text-2xl font-bold tracking-tight text-fg sm:text-3xl">
+        <h1 className="mt-4 min-w-0 break-words text-lg font-bold tracking-tight text-fg sm:mt-5 sm:text-2xl">
           {post.title}
         </h1>
 
         {post.content && (
-          <p className="mt-4 whitespace-pre-line break-words text-base leading-relaxed text-fg">
+          <p className="mt-3 min-w-0 whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-fg sm:mt-4 sm:text-base">
             {post.content}
           </p>
         )}
@@ -153,6 +154,12 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
             />
           </div>
         )}
+
+        <PostImage
+          imageUrl={post.imageUrl}
+          alt={post.title}
+          className="mt-5"
+        />
 
         <PostAudioPlayer
           audioUrl={post.audioUrl}
@@ -197,40 +204,40 @@ async function PostDetailGate({ paramsPromise }: PostDetailGateProps) {
 
       <section
         aria-label="Comentarios del post"
-        className="rounded-2xl border border-line bg-surface p-6 shadow-glow backdrop-blur-md sm:p-8"
+        className="min-w-0 rounded-xl border border-line bg-surface p-4 shadow-glow backdrop-blur-md sm:rounded-2xl sm:p-8"
       >
-        <div className="flex items-center justify-between border-b border-line pb-4">
+        <div className="flex items-center justify-between border-b border-line pb-3 sm:pb-4">
           <div>
             <p className="font-mono text-xs uppercase tracking-widest text-accent">
               Radio // Comments
             </p>
-            <h2 className="mt-1 text-xl font-bold text-fg">
+            <h2 className="mt-1 text-base font-bold text-fg sm:text-xl">
               Comentarios ({post.totalComments})
             </h2>
           </div>
         </div>
 
-        <div className="mt-5">
+        <div className="mt-4 sm:mt-5">
           {!isAuthenticated ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-3.5 sm:p-4">
               <p className="text-sm text-muted">
                 Iniciá sesión para votar o dejar un comentario en este post.
               </p>
               <Link
                 href="/login"
-                className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent/85"
+                className="inline-flex min-h-[40px] items-center rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent/85 sm:min-h-0"
               >
                 Iniciar sesión
               </Link>
             </div>
           ) : !hasProfile ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-3.5 sm:p-4">
               <p className="text-sm text-muted">
                 Completá tu perfil de piloto para poder comentar y votar.
               </p>
               <Link
                 href="/onboarding"
-                className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent/85"
+                className="inline-flex min-h-[40px] items-center rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent/85 sm:min-h-0"
               >
                 Completar perfil
               </Link>
@@ -269,7 +276,7 @@ function PostDetailSkeleton() {
 
 export default function PostDetailPage(props: PageProps<"/post/[id]">) {
   return (
-    <main className="flex flex-1 flex-col items-center px-4 py-10">
+    <main className="flex flex-1 flex-col items-center px-3.5 py-3.5 sm:px-6 sm:py-8">
       <Suspense fallback={<PostDetailSkeleton />}>
         <PostDetailGate paramsPromise={props.params} />
       </Suspense>

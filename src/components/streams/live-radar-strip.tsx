@@ -24,7 +24,7 @@ export async function LiveRadarStrip() {
   return (
     <div
       aria-label="Canales en vivo en Twitch"
-      className="mb-3 flex min-w-0 items-center gap-2 overflow-x-auto border-b border-line pb-3"
+      className="mb-2.5 flex min-w-0 items-center gap-2 overflow-x-auto border-b border-line pb-2.5 sm:mb-3 sm:pb-3"
     >
       {visibleStreams.map((stream) => {
         const twitchUsername = stream.user.twitchUsername!;
@@ -41,7 +41,7 @@ export async function LiveRadarStrip() {
             target="_blank"
             rel="noopener noreferrer"
             title={stream.streamTitle ?? `Ver a @${stream.user.username} en Twitch`}
-            className="inline-flex min-h-[44px] max-w-[260px] shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs transition-[transform,opacity,border-color,background-color] duration-150 hover:border-accent hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+            className="inline-flex min-h-[38px] max-w-[240px] shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-xs whitespace-nowrap transition-[transform,opacity,border-color,background-color] duration-150 hover:border-accent hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:max-w-[260px] sm:gap-2 sm:px-3 sm:py-1.5"
           >
             <span
               aria-hidden="true"

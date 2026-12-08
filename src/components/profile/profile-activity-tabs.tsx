@@ -75,7 +75,7 @@ export function ProfileActivityTabs({
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveTab(tab.key)}
-              className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center border-b-2 px-4 py-2.5 text-sm whitespace-nowrap transition-[transform,opacity,color,border-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              className={`inline-flex min-h-[40px] shrink-0 cursor-pointer items-center border-b-2 px-3.5 py-2 text-sm whitespace-nowrap transition-[transform,opacity,color,border-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-[44px] sm:px-4 sm:py-2.5 ${
                 isActive
                   ? "border-accent font-semibold text-fg"
                   : "border-transparent font-medium text-muted hover:text-fg"
@@ -98,7 +98,7 @@ export function ProfileActivityTabs({
           ) : (
             <ul>
               {posts.map((post) => (
-                <li key={post.id} className="min-w-0 border-b border-line py-4">
+                <li key={post.id} className="min-w-0 border-b border-line py-3 sm:py-4">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                     <span className="font-medium text-muted">
                       {POST_CATEGORY_LABELS[post.category]}
@@ -114,7 +114,7 @@ export function ProfileActivityTabs({
 
                   <Link
                     href={`/post/${post.id}`}
-                    className="mt-1.5 block min-w-0 break-words text-base font-semibold leading-snug text-fg transition-[opacity] duration-150 hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="mt-1 block min-w-0 break-words text-sm font-semibold leading-snug text-fg transition-[opacity] duration-150 hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:mt-1.5 sm:text-base"
                   >
                     {post.title}
                   </Link>
@@ -144,7 +144,7 @@ export function ProfileActivityTabs({
               {comments.map((comment) => (
                 <li
                   key={comment.id}
-                  className="min-w-0 border-b border-line py-4"
+                  className="min-w-0 border-b border-line py-3 sm:py-4"
                 >
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                     <span>En</span>

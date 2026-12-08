@@ -64,7 +64,11 @@ export type DeleteOwnAccountResult = {
   error?: string;
 };
 
-const ACCOUNT_STORAGE_BUCKETS = ["post-audio", "profile-media"] as const;
+const ACCOUNT_STORAGE_BUCKETS = [
+  "post-audio",
+  "post-images",
+  "profile-media",
+] as const;
 
 async function purgeUserStorageBucket(
   adminClient: SupabaseClient,

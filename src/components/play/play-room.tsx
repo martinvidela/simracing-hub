@@ -359,8 +359,8 @@ function RoomModeSelector({
             aria-pressed={selected}
             onKeyDown={preventSpaceOnButton}
             onClick={(event) => onSelect(event, option.mode)}
-            className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border font-mono text-xs font-semibold transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 ${
-              compact ? "px-3 py-1.5" : "px-3.5 py-2"
+            className={`inline-flex min-h-[40px] cursor-pointer items-center whitespace-nowrap rounded-lg border font-mono text-xs font-semibold transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:rounded-xl ${
+              compact ? "px-2.5 py-1.5 sm:px-3" : "px-3 py-1.5 sm:px-3.5 sm:py-2"
             } ${
               selected
                 ? "border-accent bg-accent-soft text-fg"
@@ -1597,8 +1597,8 @@ export function PlayRoom({
   return (
     <div className="min-w-0 space-y-4">
       {/* Franja compacta de sala */}
-      <section className="animate-enter min-w-0 rounded-2xl border border-line bg-surface px-4 py-3 shadow-glow">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="animate-enter min-w-0 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-glow sm:rounded-2xl sm:px-4 sm:py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="font-mono text-xs font-semibold uppercase tracking-wider text-muted">
               Sala
@@ -1628,14 +1628,14 @@ export function PlayRoom({
             <button
               type="button"
               onClick={handleCopyRoomLink}
-              className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+              className="inline-flex min-h-[40px] cursor-pointer items-center whitespace-nowrap rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:rounded-xl sm:px-3"
             >
               {copiedLink ? "¡Link copiado!" : "Copiar link"}
             </button>
             <button
               type="button"
               onClick={handleNewRoom}
-              className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border border-line bg-surface-2 px-3 py-1.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+              className="inline-flex min-h-[40px] cursor-pointer items-center whitespace-nowrap rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:rounded-xl sm:px-3"
             >
               Nueva sala
             </button>
@@ -1653,11 +1653,11 @@ export function PlayRoom({
                 maxLength={6}
                 placeholder="Sala"
                 aria-label="Código de sala"
-                className="min-h-[44px] w-20 rounded-xl border border-line bg-bg px-2.5 py-1.5 font-mono text-xs uppercase text-fg placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:min-h-0"
+                className="min-h-[40px] w-20 rounded-lg border border-line bg-bg px-2.5 py-1.5 font-mono text-base uppercase text-fg placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:min-h-0 sm:rounded-xl sm:text-xs"
               />
               <button
                 type="submit"
-                className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl bg-accent px-3 py-1.5 font-mono text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:min-w-0"
+                className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg bg-accent px-3 py-1.5 font-mono text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:min-w-0 sm:rounded-xl"
               >
                 Ir
               </button>
@@ -1689,8 +1689,8 @@ export function PlayRoom({
       </section>
 
       {/* Grilla principal: área de juego + lista de jugadores */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <section className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-glow sm:p-5">
+      <div className="grid grid-cols-1 items-start gap-3.5 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <section className="min-w-0 rounded-xl border border-line bg-surface p-3.5 shadow-glow sm:rounded-2xl sm:p-5">
           {activeBannerGame && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-2 px-4 py-2.5">
               <div>
@@ -1785,7 +1785,7 @@ export function PlayRoom({
           )}
 
           {roundPhase === "PLAYING" && activeRound && (
-            <div className="flex min-h-[240px] flex-col justify-center gap-5">
+            <div className="flex min-h-[200px] flex-col justify-center gap-4 sm:min-h-[240px] sm:gap-5">
               {activeRound.joinedMidRound ? (
                 <div className="space-y-2 text-center">
                   <span className="inline-block rounded-lg border border-accent/40 bg-accent-soft px-3 py-1 font-mono text-xs font-semibold text-fg">
@@ -1799,7 +1799,7 @@ export function PlayRoom({
               ) : activeRound.game === "SEMAFORO" ? (
                 <>
                   <div
-                    className={`flex items-center justify-center gap-2.5 rounded-2xl border py-6 transition-[border-color,background-color] duration-150 sm:gap-5 ${
+                    className={`flex items-center justify-center gap-2 rounded-2xl border py-5 transition-[border-color,background-color] duration-150 sm:gap-5 sm:py-6 ${
                       semaforoStage === "go"
                         ? "animate-lights-go border-live bg-live/10"
                         : "border-line bg-surface-2"
@@ -1813,7 +1813,7 @@ export function PlayRoom({
                       return (
                         <div
                           key={`${lightNumber}-${isLit ? "on" : "off"}`}
-                          className={`h-11 w-11 rounded-full border-2 transition-[border-color,background-color,box-shadow] duration-150 sm:h-13 sm:w-13 ${
+                          className={`h-10 w-10 rounded-full border-2 transition-[border-color,background-color,box-shadow] duration-150 sm:h-13 sm:w-13 ${
                             isLit
                               ? "animate-light-ignite border-danger bg-danger shadow-[0_0_24px_var(--danger)]"
                               : "border-line bg-bg"
@@ -1876,12 +1876,12 @@ export function PlayRoom({
                 </>
               ) : (
                 <>
-                  <div className="grid gap-3 rounded-2xl border border-line bg-surface-2 p-5 text-center sm:grid-cols-2">
+                  <div className="grid gap-3 rounded-2xl border border-line bg-surface-2 p-4 text-center sm:grid-cols-2 sm:p-5">
                     <div>
                       <p className="font-mono text-xs uppercase tracking-wider text-muted">
                         Objetivo
                       </p>
-                      <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-fg">
+                      <p className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-fg sm:text-3xl">
                         {activeRound.targetMs} ms
                       </p>
                     </div>
@@ -1890,7 +1890,7 @@ export function PlayRoom({
                       <p className="font-mono text-xs uppercase tracking-wider text-muted">
                         Cronómetro
                       </p>
-                      <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-accent">
+                      <p className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-accent sm:text-3xl">
                         {frenoStage === "prep"
                           ? "Listos..."
                           : frenoStage === "running_visible"
@@ -2086,7 +2086,7 @@ export function PlayRoom({
                           <p className="font-mono text-xs uppercase tracking-wider text-muted">
                             Tu marca
                           </p>
-                          <p className="mt-1 font-mono text-4xl font-extrabold tabular-nums text-fg">
+                          <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-fg sm:text-4xl">
                             {roundSummary.game === "FRENO" ? "±" : ""}
                             {roundSummary.localScoreMs} ms
                           </p>
@@ -2128,7 +2128,7 @@ export function PlayRoom({
                       </>
                     ) : roundSummary.localStatus === "false_start" ? (
                       <div>
-                        <p className="font-mono text-2xl font-extrabold text-danger">
+                        <p className="font-mono text-xl font-extrabold text-danger sm:text-2xl">
                           Salida en falso
                         </p>
                         <p className="mt-1 text-xs text-muted">
@@ -2137,7 +2137,7 @@ export function PlayRoom({
                       </div>
                     ) : (
                       <div>
-                        <p className="font-mono text-2xl font-extrabold text-muted">
+                        <p className="font-mono text-xl font-extrabold text-muted sm:text-2xl">
                           Sin marca registrada
                         </p>
                         <p className="mt-1 text-xs text-muted">

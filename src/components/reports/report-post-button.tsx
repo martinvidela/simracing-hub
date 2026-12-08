@@ -104,7 +104,7 @@ export function ReportPostButton({
         onClick={openModal}
         title="Post de mierda"
         aria-label="PDM: Post de mierda"
-        className="inline-flex min-h-[44px] cursor-pointer items-center rounded-md px-2 py-1 text-xs font-medium tracking-wide text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-danger active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+        className="inline-flex min-h-[40px] cursor-pointer items-center rounded-md px-2 py-1 text-xs font-medium tracking-wide text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-danger active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
       >
         PDM
       </button>
@@ -121,9 +121,9 @@ export function ReportPostButton({
             closeModal();
           }
         }}
-        className="m-auto w-[calc(100%-1.5rem)] max-w-md rounded-2xl border border-line bg-surface p-0 text-fg shadow-glow backdrop:bg-black/60"
+        className="m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-fg shadow-glow backdrop:bg-black/60"
       >
-        <div className="space-y-4 p-5 sm:p-6">
+        <div className="space-y-4 p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6">
           <div className="space-y-1">
             <h2
               id={titleId}
@@ -171,7 +171,7 @@ export function ReportPostButton({
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
                   placeholder="Humo, spam o nada que ver con el grupo"
-                  className="w-full resize-none rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/75 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+                  className="min-h-[44px] w-full resize-none rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-base text-fg placeholder:text-muted/75 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:text-sm"
                 />
                 <div className="flex items-center justify-between gap-2 text-xs text-muted">
                   <span>Entre 5 y 200 caracteres</span>

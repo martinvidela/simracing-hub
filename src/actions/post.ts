@@ -1,21 +1,28 @@
 "use server";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { extractTwitchClipSlug, getTwitchClipThumbnail } from "@/lib/twitch";
 import { isValidUuid } from "@/validators/interaction";
 import {
   ALLOWED_AUDIO_MIME_TO_EXT,
+  ALLOWED_POST_IMAGE_MIME_TO_EXT,
   createPostSchema,
   isSafeHttpUrl,
   normalizeAudioMime,
+  normalizePostImageMime,
   postAudioFileSchema,
+  postImageFileSchema,
   type AllowedAudioMime,
+  type AllowedPostImageMime,
 } from "@/validators/post";
 
 const POST_AUDIO_BUCKET = "post-audio";
+const POST_IMAGE_BUCKET = "post-images";
 
 export type CreatePostActionState = {
   error?: string;
@@ -28,6 +35,7 @@ export type CreatePostActionState = {
     mediaUrl?: string[];
     pollOptions?: string[];
     audio?: string[];
+    image?: string[];
   };
 };
 
@@ -42,6 +50,57 @@ type ValidatedAudioUpload = {
   ext: (typeof ALLOWED_AUDIO_MIME_TO_EXT)[AllowedAudioMime];
   durationSec: number;
 };
+
+type ValidatedImageUpload = {
+  file: File;
+  mime: AllowedPostImageMime;
+  ext: (typeof ALLOWED_POST_IMAGE_MIME_TO_EXT)[AllowedPostImageMime];
+};
+
+async function removeStorageObjectQuietly(
+  client: SupabaseClient,
+  bucket: string,
+  path: string | null,
+): Promise<void> {
+  if (!path) {
+    return;
+  }
+
+  try {
+    const { error } = await client.storage.from(bucket).remove([path]);
+    if (error) {
+      console.error(`Error removing object from ${bucket}:`, error);
+    }
+  } catch (error) {
+    console.error(`Unexpected error removing object from ${bucket}:`, error);
+  }
+}
+
+function extractStorageObjectPath(
+  publicUrl: string | null,
+  bucket: string,
+  ownerId: string,
+): string | null {
+  if (!publicUrl) {
+    return null;
+  }
+
+  try {
+    const parsedUrl = new URL(publicUrl);
+    const marker = `/storage/v1/object/public/${bucket}/`;
+    const markerIndex = parsedUrl.pathname.indexOf(marker);
+    if (markerIndex === -1) {
+      return null;
+    }
+
+    const rawPath = decodeURIComponent(
+      parsedUrl.pathname.slice(markerIndex + marker.length),
+    );
+    return rawPath.startsWith(`${ownerId}/`) ? rawPath : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function createPost(
   _prevState: CreatePostActionState,
@@ -116,6 +175,38 @@ export async function createPost(
     };
   }
 
+  let validatedImage: ValidatedImageUpload | null = null;
+  const imageEntry = formData.get("image");
+
+  if (
+    imageEntry instanceof File &&
+    (imageEntry.size > 0 || imageEntry.name !== "")
+  ) {
+    const normalizedMime = normalizePostImageMime(imageEntry.type);
+    const imageValidation = postImageFileSchema.safeParse({
+      size: imageEntry.size,
+      mime: normalizedMime,
+    });
+
+    if (!imageValidation.success) {
+      const firstImageIssue =
+        imageValidation.error.issues[0]?.message ??
+        "La imagen adjunta no es válida.";
+      return {
+        error: firstImageIssue,
+        fieldErrors: {
+          image: [firstImageIssue],
+        },
+      };
+    }
+
+    validatedImage = {
+      file: imageEntry,
+      mime: imageValidation.data.mime,
+      ext: ALLOWED_POST_IMAGE_MIME_TO_EXT[imageValidation.data.mime],
+    };
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -139,6 +230,42 @@ export async function createPost(
     };
   }
 
+  let uploadedImagePath: string | null = null;
+  let imageUrl: string | null = null;
+
+  if (validatedImage) {
+    const imagePath = `${user.id}/${Date.now()}-${crypto.randomUUID()}.${validatedImage.ext}`;
+    const imageBuffer = Buffer.from(await validatedImage.file.arrayBuffer());
+
+    const { error: uploadError } = await supabase.storage
+      .from(POST_IMAGE_BUCKET)
+      .upload(imagePath, imageBuffer, {
+        contentType: validatedImage.mime,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      console.error("Error uploading post image:", uploadError);
+      return {
+        error: `No pudimos subir la imagen. Verificá el bucket "${POST_IMAGE_BUCKET}" en Supabase Storage.`,
+      };
+    }
+
+    const { data: urlData } = supabase.storage
+      .from(POST_IMAGE_BUCKET)
+      .getPublicUrl(imagePath);
+
+    if (!isSafeHttpUrl(urlData.publicUrl)) {
+      await removeStorageObjectQuietly(supabase, POST_IMAGE_BUCKET, imagePath);
+      return {
+        error: "La URL pública devuelta para la imagen no es válida.",
+      };
+    }
+
+    uploadedImagePath = imagePath;
+    imageUrl = urlData.publicUrl;
+  }
+
   let uploadedAudioPath: string | null = null;
   let audioUrl: string | null = null;
   let audioDurationSec: number | null = null;
@@ -156,6 +283,11 @@ export async function createPost(
 
     if (uploadError) {
       console.error("Error uploading post audio:", uploadError);
+      await removeStorageObjectQuietly(
+        supabase,
+        POST_IMAGE_BUCKET,
+        uploadedImagePath,
+      );
       return {
         error: `No pudimos subir el audio. Verificá el bucket "${POST_AUDIO_BUCKET}" en Supabase Storage.`,
       };
@@ -166,15 +298,14 @@ export async function createPost(
       .getPublicUrl(audioPath);
 
     if (!isSafeHttpUrl(urlData.publicUrl)) {
-      const { error: cleanupInvalidUrlError } = await supabase.storage
-        .from(POST_AUDIO_BUCKET)
-        .remove([audioPath]);
-      if (cleanupInvalidUrlError) {
-        console.error(
-          "Error cleaning up audio with invalid URL:",
-          cleanupInvalidUrlError,
-        );
-      }
+      await Promise.all([
+        removeStorageObjectQuietly(supabase, POST_AUDIO_BUCKET, audioPath),
+        removeStorageObjectQuietly(
+          supabase,
+          POST_IMAGE_BUCKET,
+          uploadedImagePath,
+        ),
+      ]);
       return {
         error: "La URL pública devuelta para el audio no es válida.",
       };
@@ -206,6 +337,7 @@ export async function createPost(
           category: parsed.data.category,
           mediaUrl: parsed.data.mediaUrl ?? null,
           mediaThumbnailUrl,
+          imageUrl,
           audioUrl,
           audioDurationSec,
         },
@@ -224,17 +356,10 @@ export async function createPost(
     });
   } catch (error) {
     console.error("Error creating post:", error);
-    if (uploadedAudioPath) {
-      const { error: cleanupError } = await supabase.storage
-        .from(POST_AUDIO_BUCKET)
-        .remove([uploadedAudioPath]);
-      if (cleanupError) {
-        console.error(
-          "Error rolling back post-audio object after Prisma failure:",
-          cleanupError,
-        );
-      }
-    }
+    await Promise.all([
+      removeStorageObjectQuietly(supabase, POST_AUDIO_BUCKET, uploadedAudioPath),
+      removeStorageObjectQuietly(supabase, POST_IMAGE_BUCKET, uploadedImagePath),
+    ]);
     return {
       error: "No pudimos publicar tu post. Intentá de nuevo.",
     };
@@ -272,7 +397,7 @@ export async function deletePost(postId: string): Promise<DeletePostResult> {
   const [post, profile] = await Promise.all([
     prisma.post.findUnique({
       where: { id: postId },
-      select: { id: true, authorId: true },
+      select: { id: true, authorId: true, audioUrl: true, imageUrl: true },
     }),
     prisma.profile.findUnique({
       where: { id: user.id },
@@ -305,6 +430,35 @@ export async function deletePost(postId: string): Promise<DeletePostResult> {
       ok: false,
       error: "No pudimos borrar la publicación. Intentá de nuevo.",
     };
+  }
+
+  // Limpieza best-effort en Storage después de confirmar el borrado en Postgres.
+  const audioObjectPath = extractStorageObjectPath(
+    post.audioUrl,
+    POST_AUDIO_BUCKET,
+    post.authorId,
+  );
+  const imageObjectPath = extractStorageObjectPath(
+    post.imageUrl,
+    POST_IMAGE_BUCKET,
+    post.authorId,
+  );
+
+  if (audioObjectPath || imageObjectPath) {
+    const adminResult = createAdminClient();
+    const storageClient = adminResult.ok ? adminResult.client : supabase;
+    await Promise.all([
+      removeStorageObjectQuietly(
+        storageClient,
+        POST_AUDIO_BUCKET,
+        audioObjectPath,
+      ),
+      removeStorageObjectQuietly(
+        storageClient,
+        POST_IMAGE_BUCKET,
+        imageObjectPath,
+      ),
+    ]);
   }
 
   revalidatePath("/");

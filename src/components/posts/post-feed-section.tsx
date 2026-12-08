@@ -6,6 +6,7 @@ import { DeletePostButton } from "@/components/posts/delete-post-button";
 import { MediaPreview } from "@/components/posts/media-preview";
 import { PollCard } from "@/components/posts/poll-card";
 import { PostAudioPlayer } from "@/components/posts/post-audio-player";
+import { PostImage } from "@/components/posts/post-image";
 import { VoteControls } from "@/components/posts/vote-controls";
 import { ReportPostButton } from "@/components/reports/report-post-button";
 import { LiveRadarStrip } from "@/components/streams/live-radar-strip";
@@ -102,8 +103,8 @@ export async function PostFeedSection({
       aria-label="Feed del Paddock"
       className="animate-enter w-full max-w-2xl min-w-0"
     >
-      <div className="flex items-baseline justify-between gap-3 pb-3">
-        <h2 className="text-lg font-bold tracking-tight text-fg">
+      <div className="flex items-baseline justify-between gap-3 pb-2.5 sm:pb-3">
+        <h2 className="text-base font-bold tracking-tight text-fg sm:text-lg">
           Feed del Paddock
         </h2>
         <span className="font-mono text-xs tabular-nums text-muted">
@@ -118,12 +119,12 @@ export async function PostFeedSection({
 
       <nav
         aria-label="Filtrar feed por categoría"
-        className="flex items-center gap-2 overflow-x-auto pb-3"
+        className="flex items-center gap-1.5 overflow-x-auto pb-2.5 sm:gap-2 sm:pb-3"
       >
         <Link
           href="/"
           scroll={false}
-          className={`inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 ${
+          className={`inline-flex min-h-[38px] shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:px-3.5 ${
             activeCategory === undefined
               ? "bg-accent text-on-accent"
               : "bg-surface-2 text-muted hover:bg-surface hover:text-fg"
@@ -139,7 +140,7 @@ export async function PostFeedSection({
               key={category}
               href={`/?category=${category}`}
               scroll={false}
-              className={`inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 ${
+              className={`inline-flex min-h-[38px] shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:px-3.5 ${
                 isActive
                   ? "bg-accent text-on-accent"
                   : "bg-surface-2 text-muted hover:bg-surface hover:text-fg"
@@ -176,7 +177,7 @@ export async function PostFeedSection({
             const reportStatus = reportStatusByPostId.get(post.id) ?? null;
 
             return (
-              <li key={post.id} className="min-w-0 border-b border-line py-5">
+              <li key={post.id} className="min-w-0 border-b border-line py-3.5 sm:py-5">
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted">
                     {safeAvatarUrl ? (
@@ -228,7 +229,7 @@ export async function PostFeedSection({
                   )}
                 </div>
 
-                <h3 className="mt-2 min-w-0 break-words text-lg font-bold leading-snug tracking-tight text-fg">
+                <h3 className="mt-1.5 min-w-0 break-words text-base font-bold leading-snug tracking-tight text-fg sm:mt-2 sm:text-lg">
                   <Link
                     href={`/post/${post.id}`}
                     className="inline-block max-w-full break-words transition-[opacity] duration-150 hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -253,6 +254,8 @@ export async function PostFeedSection({
                   </div>
                 )}
 
+                <PostImage imageUrl={post.imageUrl} alt={post.title} />
+
                 <PostAudioPlayer
                   audioUrl={post.audioUrl}
                   audioDurationSec={post.audioDurationSec}
@@ -266,8 +269,8 @@ export async function PostFeedSection({
                   />
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-wrap items-center gap-3">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 sm:mt-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
                     <VoteControls
                       postId={post.id}
                       score={post.score}
@@ -277,7 +280,7 @@ export async function PostFeedSection({
 
                     <Link
                       href={`/post/${post.id}`}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
                     >
                       <span className="font-mono font-semibold tabular-nums">
                         {post._count.comments}

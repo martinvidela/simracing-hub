@@ -8,12 +8,15 @@ import {
   useState,
 } from "react";
 import { createPost, type CreatePostActionState } from "@/actions/post";
+import { PostAudioPlayer } from "@/components/posts/post-audio-player";
 import {
   ALLOWED_AUDIO_MIME_TO_EXT,
   MAX_POST_AUDIO_BYTES,
   MAX_POST_AUDIO_SECONDS,
+  MAX_POST_IMAGE_BYTES,
   MIN_POST_AUDIO_SECONDS,
   normalizeAudioMime,
+  normalizePostImageMime,
   POST_CATEGORIES,
   POST_CATEGORY_LABELS,
 } from "@/validators/post";
@@ -36,6 +39,12 @@ type AudioAttachment = {
   previewUrl: string;
   durationSec: number;
   durationKnown: boolean;
+  label: string;
+};
+
+type ImageAttachment = {
+  file: File;
+  previewUrl: string;
   label: string;
 };
 
@@ -69,11 +78,15 @@ export function CreatePostForm() {
   const [audioAttachment, setAudioAttachment] =
     useState<AudioAttachment | null>(null);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [imageAttachment, setImageAttachment] =
+    useState<ImageAttachment | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedRecordingSec, setElapsedRecordingSec] = useState(0);
   const [isReadingAudioMeta, setIsReadingAudioMeta] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const recordingStartedAtRef = useRef<number>(0);
@@ -90,6 +103,8 @@ export function CreatePostForm() {
     setPollOptions(null);
     setAudioAttachment(null);
     setAudioError(null);
+    setImageAttachment(null);
+    setImageError(null);
     setIsRecording(false);
     setElapsedRecordingSec(0);
     setIsReadingAudioMeta(false);
@@ -140,6 +155,15 @@ export function CreatePostForm() {
     };
   }, [previewUrl]);
 
+  const imagePreviewUrl = imageAttachment?.previewUrl ?? null;
+  useEffect(() => {
+    return () => {
+      if (imagePreviewUrl) {
+        URL.revokeObjectURL(imagePreviewUrl);
+      }
+    };
+  }, [imagePreviewUrl]);
+
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
@@ -173,6 +197,89 @@ export function CreatePostForm() {
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
+  }
+
+  function clearImageAttachment() {
+    setImageAttachment(null);
+    setImageError(null);
+    if (imageInputRef.current) {
+      imageInputRef.current.value = "";
+    }
+  }
+
+  function attachImageFile(file: File) {
+    setImageError(null);
+
+    if (file.size === 0) {
+      setImageError("La imagen elegida está vacía.");
+      if (imageInputRef.current) {
+        imageInputRef.current.value = "";
+      }
+      return;
+    }
+
+    if (file.size > MAX_POST_IMAGE_BYTES) {
+      setImageError("La imagen supera el límite de 5 MB.");
+      if (imageInputRef.current) {
+        imageInputRef.current.value = "";
+      }
+      return;
+    }
+
+    const normalizedMime = normalizePostImageMime(file.type);
+    if (!normalizedMime) {
+      setImageError("Formato no compatible. Usá JPG, PNG, WEBP o GIF.");
+      if (imageInputRef.current) {
+        imageInputRef.current.value = "";
+      }
+      return;
+    }
+
+    setImageAttachment({
+      file,
+      previewUrl: URL.createObjectURL(file),
+      label: file.name || "Imagen pegada",
+    });
+  }
+
+  function handleImageFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+    attachImageFile(file);
+  }
+
+  function handleFormPaste(event: React.ClipboardEvent<HTMLFormElement>) {
+    const items = event.clipboardData?.items;
+    let imageFile: File | null = null;
+
+    if (items) {
+      for (const item of Array.from(items)) {
+        if (item.kind === "file" && item.type.startsWith("image/")) {
+          imageFile = item.getAsFile();
+          if (imageFile) {
+            break;
+          }
+        }
+      }
+    }
+
+    if (!imageFile && event.clipboardData?.files) {
+      for (const file of Array.from(event.clipboardData.files)) {
+        if (file.type.startsWith("image/")) {
+          imageFile = file;
+          break;
+        }
+      }
+    }
+
+    if (!imageFile) {
+      return;
+    }
+
+    event.preventDefault();
+    attachImageFile(imageFile);
   }
 
   function handleClose() {
@@ -511,6 +618,11 @@ export function CreatePostForm() {
     if (isRecording || isReadingAudioMeta) {
       return;
     }
+    if (imageAttachment) {
+      formData.set("image", imageAttachment.file);
+    } else {
+      formData.delete("image");
+    }
     if (audioAttachment) {
       formData.set("audio", audioAttachment.file);
       formData.set("audioDurationSec", String(audioAttachment.durationSec));
@@ -522,6 +634,7 @@ export function CreatePostForm() {
   }
 
   const displayedAudioError = audioError ?? state.fieldErrors?.audio?.[0] ?? null;
+  const displayedImageError = imageError ?? state.fieldErrors?.image?.[0] ?? null;
 
   return (
     <section
@@ -566,7 +679,7 @@ export function CreatePostForm() {
       <div
         id="create-post-panel"
         hidden={!showForm}
-        className="animate-enter max-h-[90dvh] overflow-y-auto p-4 sm:p-5"
+        className="animate-enter max-h-[90dvh] overflow-y-auto p-3.5 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5 sm:pb-5"
       >
         <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
           <h2 className="text-base font-bold tracking-tight text-fg">
@@ -599,6 +712,7 @@ export function CreatePostForm() {
         <form
           key={state.resetToken ?? "initial"}
           action={handleFormAction}
+          onPaste={handleFormPaste}
           className="mt-4 space-y-4"
         >
           <input type="hidden" name="category" value={selectedCategory} />
@@ -610,7 +724,7 @@ export function CreatePostForm() {
             <div
               role="group"
               aria-label="Categoría del post"
-              className="flex items-center gap-2 overflow-x-auto pb-1"
+              className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:gap-2"
             >
               {POST_CATEGORIES.map((category) => {
                 const isSelected = selectedCategory === category;
@@ -620,7 +734,7 @@ export function CreatePostForm() {
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => setSelectedCategory(category)}
-                    className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 ${
+                    className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:px-3.5 ${
                       isSelected
                         ? "bg-accent text-on-accent"
                         : "bg-surface-2 text-muted hover:text-fg"
@@ -653,7 +767,7 @@ export function CreatePostForm() {
               minLength={3}
               maxLength={140}
               placeholder="¿Qué pasó en pista?"
-              className="min-h-[44px] w-full rounded-lg border border-line bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+              className="min-h-[44px] w-full rounded-lg border border-line bg-bg px-3.5 py-2 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:text-sm"
             />
             {state.fieldErrors?.title?.[0] && (
               <p className="mt-1.5 text-xs text-danger">
@@ -675,7 +789,7 @@ export function CreatePostForm() {
               rows={3}
               maxLength={2000}
               placeholder="Contá el contexto, tirá el setup o abrí debate... (opcional)"
-              className="w-full resize-y rounded-lg border border-line bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+              className="w-full resize-y rounded-lg border border-line bg-bg px-3.5 py-2.5 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:text-sm"
             />
             {state.fieldErrors?.content?.[0] && (
               <p className="mt-1.5 text-xs text-danger">
@@ -698,7 +812,7 @@ export function CreatePostForm() {
               inputMode="url"
               maxLength={2048}
               placeholder="https://clips.twitch.tv/... (opcional)"
-              className="min-h-[44px] w-full rounded-lg border border-line bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+              className="min-h-[44px] w-full rounded-lg border border-line bg-bg px-3.5 py-2 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:text-sm"
             />
             {state.fieldErrors?.mediaUrl?.[0] && (
               <p className="mt-1.5 text-xs text-danger">
@@ -743,6 +857,27 @@ export function CreatePostForm() {
                 />
               </label>
 
+              <input
+                ref={imageInputRef}
+                type="file"
+                disabled={isPending}
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={handleImageFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() => imageInputRef.current?.click()}
+                className={`inline-flex min-h-[40px] cursor-pointer items-center rounded-lg border px-3 py-1.5 text-xs font-medium transition-[transform,opacity,color,background-color,border-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:py-2 ${
+                  imageAttachment
+                    ? "border-accent/60 bg-accent-soft text-fg"
+                    : "border-line bg-bg text-muted hover:bg-surface-2 hover:text-fg"
+                }`}
+              >
+                Imagen
+              </button>
+
               <button
                 type="button"
                 aria-expanded={pollOptions !== null}
@@ -766,7 +901,41 @@ export function CreatePostForm() {
               )}
             </div>
 
-            <p className="text-[11px] text-muted">Audio hasta 20s · 5 MB</p>
+            <p className="text-[11px] text-muted">
+              Imagen hasta 5 MB · Audio hasta 20s
+            </p>
+
+            {imageAttachment && (
+              <div className="space-y-1.5 border-t border-line pt-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="min-w-0 truncate text-muted">
+                    {imageAttachment.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearImageAttachment}
+                    aria-label="Quitar imagen"
+                    title="Quitar imagen"
+                    className="inline-flex min-h-[40px] min-w-[40px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-sm text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2 hover:text-danger active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:min-w-0 sm:h-7 sm:w-7"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={imageAttachment.previewUrl}
+                  alt="Vista previa de imagen adjunta"
+                  className="max-h-48 w-auto max-w-full rounded-lg border border-line object-contain"
+                />
+              </div>
+            )}
+
+            {displayedImageError && (
+              <p role="alert" className="text-xs text-danger">
+                {displayedImageError}
+              </p>
+            )}
 
             {audioAttachment && (
               <div className="space-y-1.5 border-t border-line pt-2.5">
@@ -783,19 +952,17 @@ export function CreatePostForm() {
                   </button>
                 </div>
 
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <audio
-                    controls
-                    preload="metadata"
-                    src={audioAttachment.previewUrl}
-                    className="h-10 min-w-0 flex-1"
-                  />
-                  {audioAttachment.durationKnown && (
-                    <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
-                      {`${audioAttachment.durationSec}s`}
-                    </span>
-                  )}
-                </div>
+                <PostAudioPlayer
+                  key={audioAttachment.previewUrl}
+                  audioUrl={audioAttachment.previewUrl}
+                  audioDurationSec={
+                    audioAttachment.durationKnown
+                      ? audioAttachment.durationSec
+                      : null
+                  }
+                  allowBlobUrl
+                  className="mt-0"
+                />
               </div>
             )}
 
@@ -834,7 +1001,7 @@ export function CreatePostForm() {
                       }
                       placeholder={`Opción ${index + 1}`}
                       aria-label={`Opción ${index + 1} de la encuesta`}
-                      className="min-h-[44px] w-full rounded-lg border border-line bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:min-h-0"
+                      className="min-h-[44px] w-full rounded-lg border border-line bg-bg px-3.5 py-2 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:min-h-0 sm:text-sm"
                     />
 
                     {pollOptions.length > MIN_POLL_OPTIONS && (

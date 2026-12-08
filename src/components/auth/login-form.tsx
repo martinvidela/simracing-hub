@@ -209,7 +209,7 @@ export function LoginForm({
     <div className="animate-enter w-full max-w-sm">
       <div className="mb-6 flex items-center gap-2.5">
         <SimuHubLogo size={28} className="shrink-0 text-fg" />
-        <h1 className="text-xl font-bold tracking-tight text-fg">
+        <h1 className="text-lg font-bold tracking-tight text-fg sm:text-xl">
           {mode === "login"
             ? "Iniciar sesión en SimuHub"
             : "Crear cuenta en SimuHub"}
@@ -256,7 +256,7 @@ export function LoginForm({
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               placeholder="marto36"
-              className="min-h-[44px] w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+              className="min-h-[44px] w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:text-sm"
             />
           </div>
         )}
@@ -277,7 +277,7 @@ export function LoginForm({
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="piloto@simracing.gg"
-            className="min-h-[44px] w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+            className="min-h-[44px] w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:text-sm"
           />
         </div>
 
@@ -300,7 +300,7 @@ export function LoginForm({
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder="Mínimo 6 caracteres"
-            className="min-h-[44px] w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+            className="min-h-[44px] w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:text-sm"
           />
         </div>
 

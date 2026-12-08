@@ -129,7 +129,7 @@ export function MobileNavMenu({
         aria-expanded={isOpen}
         aria-controls={menuId}
         aria-label={isOpen ? "Cerrar menú" : "Abrir menú"}
-        className={`inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+        className={`inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
           isOpen
             ? "bg-accent-soft text-fg"
             : "text-fg hover:bg-surface-2/60"
@@ -171,7 +171,7 @@ export function MobileNavMenu({
       {isOpen && (
         <div
           id={menuId}
-          className="animate-enter absolute inset-x-0 top-full z-40 border-b border-line bg-surface px-4 py-2 shadow-glow"
+          className="animate-enter absolute inset-x-0 top-full z-40 max-h-[calc(100dvh-3.25rem)] overflow-y-auto border-b border-line bg-surface px-3.5 pt-1 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-glow"
         >
           <ul className="divide-y divide-line">
             {PRIMARY_NAV_ITEMS.map((item) => {

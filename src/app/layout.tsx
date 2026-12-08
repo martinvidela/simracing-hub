@@ -35,18 +35,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-bg text-fg selection:bg-accent selection:text-on-accent">
+      <body className="flex min-h-dvh flex-col bg-bg pb-[env(safe-area-inset-bottom)] text-fg selection:bg-accent selection:text-on-accent">
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
 
         <header className="sticky top-0 z-40 border-b border-line bg-bg/90 backdrop-blur-md">
           <nav
             aria-label="Navegación principal"
-            className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-2 px-3 sm:h-14 sm:px-4"
+            className="mx-auto flex h-13 w-full max-w-5xl items-center justify-between gap-2 px-3.5 sm:h-14 sm:px-6"
           >
             <div className="flex min-w-0 shrink-0 items-center gap-4">
               <Link
                 href="/"
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg text-fg transition-[transform,opacity] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:gap-2"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg text-fg transition-[transform,opacity] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:gap-2"
               >
                 <SimuHubLogo
                   size={24}
@@ -74,7 +74,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Suspense
                 fallback={
                   <div
-                    className="h-11 w-24 shrink-0 sm:h-9 sm:w-28"
+                    className="h-10 w-20 shrink-0 sm:h-9 sm:w-28"
                     aria-hidden="true"
                   />
                 }

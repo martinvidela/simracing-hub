@@ -118,7 +118,7 @@ export function VoteControls({
             disabled={isPending}
             aria-pressed={isUpActive}
             aria-label="Voto positivo"
-            className={`inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-md transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 ${
+            className={`inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-md transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:h-8 sm:w-8 ${
               isUpActive
                 ? "bg-accent-soft text-accent"
                 : "text-muted hover:bg-surface-2/60 hover:text-fg"
@@ -150,7 +150,7 @@ export function VoteControls({
             disabled={isPending}
             aria-pressed={isDownActive}
             aria-label="Voto negativo"
-            className={`inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-md transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:min-w-0 sm:h-8 sm:w-8 ${
+            className={`inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-md transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:h-8 sm:w-8 ${
               isDownActive
                 ? "bg-surface-2 text-fg"
                 : "text-muted hover:bg-surface-2/60 hover:text-fg"

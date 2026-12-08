@@ -24,9 +24,9 @@ async function TwitchDirectoryGate() {
   );
 
   return (
-    <div className="animate-enter w-full max-w-2xl min-w-0 space-y-8">
-      <header className="border-b border-line pb-4">
-        <h1 className="text-2xl font-bold tracking-tight text-fg sm:text-3xl">
+    <div className="animate-enter w-full max-w-2xl min-w-0 space-y-5 sm:space-y-8">
+      <header className="border-b border-line pb-3.5 sm:pb-4">
+        <h1 className="text-lg font-bold tracking-tight text-fg sm:text-2xl">
           Canales de Twitch
         </h1>
         <p className="mt-1 text-sm text-muted">
@@ -122,7 +122,7 @@ async function TwitchDirectoryGate() {
                       href={`https://twitch.tv/${twitchUsername}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-accent px-3.5 py-2 text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:rounded-lg"
+                      className="inline-flex min-h-[40px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
                     >
                       twitch.tv/{twitchUsername} ↗
                     </a>
@@ -201,7 +201,7 @@ async function TwitchDirectoryGate() {
                     href={`https://twitch.tv/${twitchUsername}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-[44px] shrink-0 items-center text-xs font-medium text-muted transition-colors hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+                    className="inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap text-xs font-medium text-muted transition-colors hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
                   >
                     twitch.tv/{twitchUsername} ↗
                   </a>
@@ -232,7 +232,7 @@ function TwitchSkeleton() {
 
 export default function TwitchPage() {
   return (
-    <main className="flex flex-1 flex-col items-center px-3 py-6 sm:px-4 sm:py-8">
+    <main className="flex flex-1 flex-col items-center px-3.5 py-3.5 sm:px-6 sm:py-8">
       <Suspense fallback={<TwitchSkeleton />}>
         <TwitchDirectoryGate />
       </Suspense>

@@ -93,9 +93,9 @@ export function ComisariosVoteControls({
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-line bg-bg p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
+    <div className="space-y-3 rounded-xl border border-line bg-bg p-3.5 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-3 font-mono text-xs sm:gap-4">
           <span className="text-danger">
             Turbodeletear:{" "}
             <strong className="tabular-nums">{deleteVotes}</strong>{" "}
@@ -136,13 +136,13 @@ export function ComisariosVoteControls({
           Sos el autor de esta publicación: no podés votar en tu propio caso.
         </p>
       ) : (
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <button
             type="button"
             onClick={() => handleVote("DELETE")}
             disabled={isPending}
             aria-pressed={currentUserChoice === "DELETE"}
-            className={`rounded-xl border px-4 py-2 font-mono text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`inline-flex min-h-[40px] cursor-pointer items-center rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:px-4 sm:py-2 ${
               currentUserChoice === "DELETE"
                 ? "border-danger bg-danger/20 text-danger"
                 : "border-line bg-surface-2 text-fg hover:border-danger/60 hover:text-danger"
@@ -156,7 +156,7 @@ export function ComisariosVoteControls({
             onClick={() => handleVote("KEEP")}
             disabled={isPending}
             aria-pressed={currentUserChoice === "KEEP"}
-            className={`rounded-xl border px-4 py-2 font-mono text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`inline-flex min-h-[40px] cursor-pointer items-center rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:px-4 sm:py-2 ${
               currentUserChoice === "KEEP"
                 ? "border-live bg-live/15 text-live"
                 : "border-line bg-surface-2 text-fg hover:border-live/60 hover:text-live"
@@ -177,7 +177,7 @@ export function ComisariosVoteControls({
             type="button"
             onClick={() => handleAdminResolve("DELETE")}
             disabled={isPending}
-            className="rounded-lg border border-danger/50 bg-danger/10 px-3 py-1 font-mono text-[11px] font-semibold text-danger transition hover:bg-danger/20 disabled:opacity-60"
+            className="inline-flex min-h-[40px] cursor-pointer items-center rounded-lg border border-danger/50 bg-danger/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-danger transition hover:bg-danger/20 disabled:opacity-60 sm:min-h-0 sm:py-1"
           >
             Resolver: Turbodeletear
           </button>
@@ -185,7 +185,7 @@ export function ComisariosVoteControls({
             type="button"
             onClick={() => handleAdminResolve("KEEP")}
             disabled={isPending}
-            className="rounded-lg border border-live/50 bg-live/10 px-3 py-1 font-mono text-[11px] font-semibold text-live transition hover:bg-live/20 disabled:opacity-60"
+            className="inline-flex min-h-[40px] cursor-pointer items-center rounded-lg border border-live/50 bg-live/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-live transition hover:bg-live/20 disabled:opacity-60 sm:min-h-0 sm:py-1"
           >
             Resolver: Perdonado wachin de epoca
           </button>

@@ -49,7 +49,7 @@ export function OnboardingForm({
           maxLength={24}
           defaultValue={defaultUsername}
           placeholder="marto36"
-          className="w-full rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+          className="min-h-[44px] w-full rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:px-4 sm:text-sm"
         />
         {state.fieldErrors?.username?.[0] && (
           <p className="mt-1.5 text-xs text-danger">
@@ -83,7 +83,7 @@ export function OnboardingForm({
           type="text"
           maxLength={50}
           placeholder="Martin Garcia"
-          className="w-full rounded-xl border border-line bg-surface-2 px-4 py-2.5 text-sm text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+          className="min-h-[44px] w-full rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:px-4 sm:text-sm"
         />
         {state.fieldErrors?.iracingName?.[0] && (
           <p className="mt-1.5 text-xs text-danger">
@@ -104,7 +104,7 @@ export function OnboardingForm({
       <button
         type="submit"
         disabled={isPending}
-        className="w-full rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-on-accent transition hover:bg-accent/85 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
+        className="min-h-[44px] w-full cursor-pointer rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-on-accent transition hover:bg-accent/85 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isPending ? "Guardando licencia de piloto..." : "Completar perfil"}
       </button>

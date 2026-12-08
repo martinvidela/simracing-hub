@@ -7,7 +7,7 @@ type MediaPreviewProps = {
 };
 
 const externalLinkClass =
-  "inline-flex min-h-[44px] max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0";
+  "inline-flex min-h-[40px] max-w-full min-w-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0";
 
 export function MediaPreview({
   mediaUrl,
