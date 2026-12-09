@@ -1,9 +1,15 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { signOutAction } from "@/actions/auth";
+import { NotificationBell } from "@/components/nav/notification-bell";
 import { MobileNavMenu } from "@/components/nav/primary-nav";
 import { prisma } from "@/lib/prisma";
+import { getUserNotifications } from "@/lib/queries/notifications";
 import { createClient } from "@/lib/supabase/server";
+
+function readServerNowMs(): number {
+  return Date.now();
+}
 
 export async function NavAuth() {
   await connection();
@@ -28,10 +34,13 @@ export async function NavAuth() {
     );
   }
 
-  const profile = await prisma.profile.findUnique({
-    where: { id: user.id },
-    select: { username: true },
-  });
+  const [profile, notificationsData] = await Promise.all([
+    prisma.profile.findUnique({
+      where: { id: user.id },
+      select: { username: true },
+    }),
+    getUserNotifications(user.id),
+  ]);
 
   if (!profile) {
     return (
@@ -47,11 +56,20 @@ export async function NavAuth() {
     );
   }
 
+  const nowMs = readServerNowMs();
+
   return (
     <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-2">
+      <NotificationBell
+        initialNotifications={notificationsData.items}
+        initialUnreadCount={notificationsData.unreadCount}
+        currentUsername={profile.username}
+        serverNowMs={nowMs}
+      />
+
       <Link
         href={`/u/${profile.username}`}
-        className="inline-flex min-h-[40px] max-w-[116px] min-w-0 items-center truncate px-1.5 text-xs font-medium text-fg transition-[transform,opacity,color] duration-150 hover:text-accent active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:max-w-none"
+        className="inline-flex min-h-[40px] max-w-[84px] min-w-0 items-center truncate px-1.5 text-xs font-medium text-fg transition-[transform,opacity,color] duration-150 hover:text-accent active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:max-w-[160px]"
         title="Ver mi perfil público"
       >
         <span className="truncate">@{profile.username}</span>

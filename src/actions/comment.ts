@@ -66,7 +66,7 @@ export async function createComment(
 
   const post = await prisma.post.findUnique({
     where: { id: postId },
-    select: { id: true },
+    select: { id: true, authorId: true },
   });
 
   if (!post) {
@@ -118,6 +118,24 @@ export async function createComment(
     return {
       error: "No pudimos publicar tu comentario. Intentá nuevamente.",
     };
+  }
+
+  if (post.authorId !== user.id) {
+    try {
+      await prisma.notification.create({
+        data: {
+          recipientId: post.authorId,
+          actorId: user.id,
+          type: "POST_COMMENT",
+          postId: post.id,
+        },
+      });
+    } catch (notificationError) {
+      console.error(
+        "Error creating post comment notification:",
+        notificationError,
+      );
+    }
   }
 
   revalidatePath("/");

@@ -44,6 +44,11 @@ enum MinigameType {
   FRENO
 }
 
+enum NotificationType {
+  POST_COMMENT
+  WALL_MESSAGE
+}
+
 model Profile {
   id             String   @id @db.Uuid
   username       String   @unique
@@ -63,9 +68,11 @@ model Profile {
   pollVotes            PollVote[]
   postReports          PostReport[]
   reportVotes          ReportVote[]
-  wallComments         ProfileComment[] @relation("ProfileWallComments")
-  authoredWallComments ProfileComment[] @relation("ProfileAuthoredWallComments")
-  minigameScores       MinigameScore[]
+  wallComments          ProfileComment[] @relation("ProfileWallComments")
+  authoredWallComments  ProfileComment[] @relation("ProfileAuthoredWallComments")
+  minigameScores        MinigameScore[]
+  receivedNotifications Notification[]   @relation("NotificationRecipient")
+  sentNotifications     Notification[]   @relation("NotificationActor")
 
   @@index([twitchUserId])
   @@map("profiles")
@@ -103,9 +110,10 @@ model Post {
   author      Profile      @relation(fields: [authorId], references: [id], onDelete: Cascade)
   comments    Comment[]
   votes       Vote[]
-  pollOptions PollOption[]
-  pollVotes   PollVote[]
-  report      PostReport?
+  pollOptions   PollOption[]
+  pollVotes     PollVote[]
+  report        PostReport?
+  notifications Notification[]
 
   @@index([category, createdAt(sort: Desc)])
   @@index([score(sort: Desc)])
@@ -235,4 +243,22 @@ model MinigameScore {
   @@index([game, createdAt, scoreMs])
   @@index([game, wonRound, userId])
   @@map("minigame_scores")
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  recipientId String           @map("recipient_id") @db.Uuid
+  actorId     String           @map("actor_id") @db.Uuid
+  type        NotificationType
+  postId      String?          @map("post_id") @db.Uuid
+  readAt      DateTime?        @map("read_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  recipient Profile @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor     Profile @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+  post      Post?   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, readAt])
+  @@index([recipientId, createdAt])
+  @@map("notifications")
 }

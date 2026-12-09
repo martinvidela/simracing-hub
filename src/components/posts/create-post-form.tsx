@@ -61,6 +61,32 @@ function pickRecorderMimeType(): string | undefined {
   );
 }
 
+function hasTwitchOrClipLink(url: string): boolean {
+  const normalized = url.toLowerCase();
+  return normalized.includes("twitch.tv") || normalized.includes("clip");
+}
+
+function inferAutoCategory({
+  mediaUrl,
+  hasPoll,
+  hasImage,
+}: {
+  mediaUrl: string;
+  hasPoll: boolean;
+  hasImage: boolean;
+}): PostCategoryValue | null {
+  if (hasTwitchOrClipLink(mediaUrl)) {
+    return "CLIP";
+  }
+  if (hasPoll) {
+    return "DEBATE";
+  }
+  if (hasImage) {
+    return "MEME";
+  }
+  return null;
+}
+
 export function CreatePostForm() {
   const [state, formAction, isPending] = useActionState(
     createPost,
@@ -68,7 +94,12 @@ export function CreatePostForm() {
   );
   const [open, setOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] =
-    useState<PostCategoryValue>("CLIP");
+    useState<PostCategoryValue | null>(null);
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [categoryClientError, setCategoryClientError] = useState<string | null>(
+    null,
+  );
+  const [mediaUrlValue, setMediaUrlValue] = useState("");
   const [pollOptions, setPollOptions] = useState<string[] | null>(null);
   const [handledResetToken, setHandledResetToken] = useState<string | undefined>(
     undefined,
@@ -100,7 +131,10 @@ export function CreatePostForm() {
   if (state.resetToken && state.resetToken !== handledResetToken) {
     setHandledResetToken(state.resetToken);
     setOpen(false);
-    setSelectedCategory("CLIP");
+    setSelectedCategory(null);
+    setCategoryTouched(false);
+    setCategoryClientError(null);
+    setMediaUrlValue("");
     setPollOptions(null);
     setAudioAttachment(null);
     setAudioError(null);
@@ -200,12 +234,33 @@ export function CreatePostForm() {
     }
   }
 
+  function syncAutoCategory({
+    mediaUrl = mediaUrlValue,
+    hasPoll = pollOptions !== null,
+    hasImage = imageAttachment !== null,
+  }: {
+    mediaUrl?: string;
+    hasPoll?: boolean;
+    hasImage?: boolean;
+  }) {
+    if (categoryTouched) {
+      return;
+    }
+
+    const nextCategory = inferAutoCategory({ mediaUrl, hasPoll, hasImage });
+    setSelectedCategory(nextCategory);
+    if (nextCategory) {
+      setCategoryClientError(null);
+    }
+  }
+
   function clearImageAttachment() {
     setImageAttachment(null);
     setImageError(null);
     if (imageInputRef.current) {
       imageInputRef.current.value = "";
     }
+    syncAutoCategory({ hasImage: false });
   }
 
   function attachImageFile(file: File) {
@@ -241,6 +296,7 @@ export function CreatePostForm() {
       previewUrl: URL.createObjectURL(file),
       label: file.name || "Imagen pegada",
     });
+    syncAutoCategory({ hasImage: true });
   }
 
   function handleImageFileChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -287,14 +343,30 @@ export function CreatePostForm() {
     stopActiveRecording();
     setOpen(false);
     setDismissedState(state);
+    setSelectedCategory(null);
+    setCategoryTouched(false);
+    setCategoryClientError(null);
+  }
+
+  function handleMediaUrlChange(nextValue: string) {
+    setMediaUrlValue(nextValue);
+    syncAutoCategory({ mediaUrl: nextValue });
+  }
+
+  function handleSelectCategory(category: PostCategoryValue) {
+    setSelectedCategory(category);
+    setCategoryTouched(true);
+    setCategoryClientError(null);
   }
 
   function handleEnablePoll() {
     setPollOptions(["", ""]);
+    syncAutoCategory({ hasPoll: true });
   }
 
   function handleRemovePoll() {
     setPollOptions(null);
+    syncAutoCategory({ hasPoll: false });
   }
 
   function handleAddOption() {
@@ -615,8 +687,27 @@ export function CreatePostForm() {
     probeAudio.src = probeUrl;
   }
 
+  function handleFormSubmit(event: React.FormEvent<HTMLFormElement>) {
+    if (isRecording || isReadingAudioMeta) {
+      event.preventDefault();
+      return;
+    }
+
+    if (!selectedCategory) {
+      event.preventDefault();
+      setCategoryClientError("Elegí una categoría antes de publicar");
+      return;
+    }
+
+    setCategoryClientError(null);
+  }
+
   function handleFormAction(formData: FormData) {
     if (isRecording || isReadingAudioMeta) {
+      return;
+    }
+    if (!selectedCategory) {
+      setCategoryClientError("Elegí una categoría antes de publicar");
       return;
     }
     if (imageAttachment) {
@@ -634,6 +725,8 @@ export function CreatePostForm() {
     formAction(formData);
   }
 
+  const displayedCategoryError =
+    categoryClientError ?? state.fieldErrors?.category?.[0] ?? null;
   const displayedAudioError = audioError ?? state.fieldErrors?.audio?.[0] ?? null;
   const displayedImageError = imageError ?? state.fieldErrors?.image?.[0] ?? null;
 
@@ -713,15 +806,27 @@ export function CreatePostForm() {
         <form
           key={state.resetToken ?? "initial"}
           action={handleFormAction}
+          onSubmit={handleFormSubmit}
           onPaste={handleFormPaste}
           className="mt-4 space-y-4"
         >
-          <input type="hidden" name="category" value={selectedCategory} />
+          <input
+            type="hidden"
+            name="category"
+            value={selectedCategory ?? ""}
+          />
 
           <div>
-            <span className="mb-2 block text-xs font-medium text-muted">
-              Categoría
-            </span>
+            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-xs font-medium text-muted">
+                Categoría
+              </span>
+              {displayedCategoryError && (
+                <span role="alert" className="text-xs font-medium text-danger">
+                  {displayedCategoryError}
+                </span>
+              )}
+            </div>
             <div
               role="group"
               aria-label="Categoría del post"
@@ -734,7 +839,7 @@ export function CreatePostForm() {
                     key={category}
                     type="button"
                     aria-pressed={isSelected}
-                    onClick={() => setSelectedCategory(category)}
+                    onClick={() => handleSelectCategory(category)}
                     className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:px-3.5 ${
                       isSelected
                         ? "bg-accent text-on-accent"
@@ -746,11 +851,6 @@ export function CreatePostForm() {
                 );
               })}
             </div>
-            {state.fieldErrors?.category?.[0] && (
-              <p className="mt-1.5 text-xs text-danger">
-                {state.fieldErrors.category[0]}
-              </p>
-            )}
           </div>
 
           <div>
@@ -812,6 +912,8 @@ export function CreatePostForm() {
               type="text"
               inputMode="url"
               maxLength={2048}
+              value={mediaUrlValue}
+              onChange={(event) => handleMediaUrlChange(event.target.value)}
               placeholder="https://clips.twitch.tv/... (opcional)"
               className="min-h-[44px] w-full rounded-lg border border-line bg-bg px-3.5 py-2 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:text-sm"
             />

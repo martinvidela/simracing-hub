@@ -846,6 +846,23 @@ export async function createProfileComment(
     };
   }
 
+  if (targetProfile.id !== user.id) {
+    try {
+      await prisma.notification.create({
+        data: {
+          recipientId: targetProfile.id,
+          actorId: user.id,
+          type: "WALL_MESSAGE",
+        },
+      });
+    } catch (notificationError) {
+      console.error(
+        "Error creating wall message notification:",
+        notificationError,
+      );
+    }
+  }
+
   revalidatePath(`/u/${targetProfile.username}`);
 
   return {
