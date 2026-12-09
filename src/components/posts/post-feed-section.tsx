@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { CommentIcon } from "@/components/comments/comment-icon";
 import { DeletePostButton } from "@/components/posts/delete-post-button";
+import { IracingNudgeStrip } from "@/components/posts/iracing-nudge-strip";
 import { MediaPreview } from "@/components/posts/media-preview";
 import { PollCard } from "@/components/posts/poll-card";
 import { PostAudioPlayer } from "@/components/posts/post-audio-player";
@@ -53,7 +54,11 @@ export async function PostFeedSection({
     user
       ? prisma.profile.findUnique({
           where: { id: user.id },
-          select: { role: true },
+          select: {
+            role: true,
+            username: true,
+            iracingName: true,
+          },
         })
       : Promise.resolve(null),
   ]);
@@ -62,6 +67,9 @@ export async function PostFeedSection({
   );
   const isAuthenticated = Boolean(user);
   const isAdmin = currentProfile?.role === "ADMIN";
+  const shouldShowIracingNudge = Boolean(
+    user && currentProfile && !currentProfile.iracingName?.trim(),
+  );
 
   return (
     <section
@@ -81,6 +89,10 @@ export async function PostFeedSection({
       <Suspense fallback={null}>
         <LiveRadarStrip />
       </Suspense>
+
+      {shouldShowIracingNudge && currentProfile && (
+        <IracingNudgeStrip username={currentProfile.username} />
+      )}
 
       <nav
         aria-label="Filtrar feed por categoría"

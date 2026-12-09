@@ -30,6 +30,7 @@ type ProfileAppearanceFormProps = {
   hasLinkedTwitchIdentity?: boolean;
   canUnlinkTwitch?: boolean;
   initialBio: string | null;
+  initialIracingName?: string | null;
   initialAvatarUrl?: string | null;
   initialBannerUrl?: string | null;
   onClose?: () => void;
@@ -246,6 +247,7 @@ export function ProfileAppearanceForm({
   hasLinkedTwitchIdentity = false,
   canUnlinkTwitch = false,
   initialBio,
+  initialIracingName = null,
   initialAvatarUrl = null,
   initialBannerUrl = null,
   onClose,
@@ -255,6 +257,8 @@ export function ProfileAppearanceForm({
   const deleteTitleId = useId();
   const deleteInputId = useId();
   const [bio, setBio] = useState(initialBio ?? "");
+  const [iracingName, setIracingName] = useState(initialIracingName ?? "");
+  const [iracingError, setIracingError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [twitchMessage, setTwitchMessage] = useState<string | null>(null);
@@ -424,6 +428,7 @@ export function ProfileAppearanceForm({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     clearStatusMessages();
+    setIracingError(null);
     avatarSlot.setError(null);
     bannerSlot.setError(null);
 
@@ -459,13 +464,20 @@ export function ProfileAppearanceForm({
       const result = await updateProfileAppearance(formData);
 
       if (!result.ok) {
+        if (result.fieldErrors?.iracingName) {
+          setIracingError(result.fieldErrors.iracingName);
+        }
         if (result.fieldErrors?.avatar) {
           avatarSlot.setError(result.fieldErrors.avatar);
         }
         if (result.fieldErrors?.banner) {
           bannerSlot.setError(result.fieldErrors.banner);
         }
-        if (!result.fieldErrors?.avatar && !result.fieldErrors?.banner) {
+        if (
+          !result.fieldErrors?.iracingName &&
+          !result.fieldErrors?.avatar &&
+          !result.fieldErrors?.banner
+        ) {
           setErrorMessage(result.error ?? "No se pudo actualizar tu perfil.");
         }
         return;
@@ -560,6 +572,38 @@ export function ProfileAppearanceForm({
       </div>
 
       <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <div id="iracing" className="scroll-mt-20">
+          <label
+            htmlFor="profile-iracing-name"
+            className="mb-1.5 block text-xs font-medium text-fg"
+          >
+            Nombre en iRacing
+          </label>
+          <input
+            id="profile-iracing-name"
+            name="iracingName"
+            type="text"
+            maxLength={50}
+            value={iracingName}
+            onChange={(event) => {
+              setIracingName(event.target.value);
+              if (iracingError) {
+                setIracingError(null);
+              }
+            }}
+            placeholder="Martin Garcia"
+            className="min-h-[44px] w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:min-h-0 sm:text-sm"
+          />
+          <p className="mt-1.5 text-xs text-muted">
+            El nombre tal cual figurás en pista en iRacing (opcional)
+          </p>
+          {iracingError && (
+            <p role="alert" className="mt-1 text-xs text-danger">
+              {iracingError}
+            </p>
+          )}
+        </div>
+
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <label

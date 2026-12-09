@@ -41,6 +41,9 @@ async function PublicProfileGate({
   const rawTab = Array.isArray(resolvedSearchParams.tab)
     ? resolvedSearchParams.tab[0]
     : resolvedSearchParams.tab;
+  const rawEdit = Array.isArray(resolvedSearchParams.edit)
+    ? resolvedSearchParams.edit[0]
+    : resolvedSearchParams.edit;
   let decodedUsername: string;
   try {
     decodedUsername = decodeURIComponent(username);
@@ -124,6 +127,7 @@ async function PublicProfileGate({
         safeAvatarUrl={safeAvatarUrl}
         safeBannerUrl={safeBannerUrl}
         isOwner={isOwner}
+        initialOpenEditor={isOwner && rawEdit === "1"}
         hasLinkedTwitchIdentity={hasLinkedTwitchIdentity}
         canUnlinkTwitch={canUnlinkTwitch}
         isLive={isLive}

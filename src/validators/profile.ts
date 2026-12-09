@@ -46,6 +46,15 @@ export const profileImageFileSchema = z.object({
   }),
 });
 
+const optionalIracingNameSchema = z.preprocess(
+  emptyToUndefined,
+  z
+    .string()
+    .min(2, "El nombre en iRacing debe tener al menos 2 caracteres.")
+    .max(50, "El nombre en iRacing no puede superar los 50 caracteres.")
+    .optional(),
+);
+
 export const onboardingProfileSchema = z.object({
   username: z
     .string({
@@ -58,14 +67,7 @@ export const onboardingProfileSchema = z.object({
       /^[a-zA-Z0-9_-]+$/,
       "Solo se permiten letras, números, guiones (-) y guion bajo (_).",
     ),
-  iracingName: z.preprocess(
-    emptyToUndefined,
-    z
-      .string()
-      .min(2, "El nombre en iRacing debe tener al menos 2 caracteres.")
-      .max(50, "El nombre en iRacing no puede superar los 50 caracteres.")
-      .optional(),
-  ),
+  iracingName: optionalIracingNameSchema,
 });
 
 export type OnboardingProfileInput = z.infer<typeof onboardingProfileSchema>;
@@ -78,6 +80,7 @@ export const updateProfileCustomizationSchema = z.object({
       .max(280, "La bio no puede superar los 280 caracteres.")
       .optional(),
   ),
+  iracingName: optionalIracingNameSchema,
 });
 
 export type UpdateProfileCustomizationInput = z.infer<

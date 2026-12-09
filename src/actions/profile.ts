@@ -42,6 +42,7 @@ export type UpdateProfileAppearanceResult = {
   fieldErrors?: {
     avatar?: string;
     banner?: string;
+    iracingName?: string;
   };
 };
 
@@ -612,13 +613,17 @@ export async function updateProfileAppearance(
 ): Promise<UpdateProfileAppearanceResult> {
   const parsed = updateProfileCustomizationSchema.safeParse({
     bio: formData.get("bio"),
+    iracingName: formData.get("iracingName"),
   });
 
   if (!parsed.success) {
+    const flattened = z.flattenError(parsed.error);
+    const iracingError = flattened.fieldErrors.iracingName?.[0];
     const firstIssue = parsed.error.issues[0]?.message;
     return {
       ok: false,
-      error: firstIssue ?? "La bio ingresada no es válida.",
+      error: firstIssue ?? "Revisá los datos ingresados antes de guardar.",
+      fieldErrors: iracingError ? { iracingName: iracingError } : undefined,
     };
   }
 
@@ -737,6 +742,7 @@ export async function updateProfileAppearance(
       where: { id: user.id },
       data: {
         bio: parsed.data.bio ?? null,
+        iracingName: parsed.data.iracingName ?? null,
         ...(avatarUpload.url ? { avatarUrl: avatarUpload.url } : {}),
         ...(bannerUpload.url ? { bannerUrl: bannerUpload.url } : {}),
       },

@@ -18,10 +18,28 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_DESCRIPTION =
+  "El rejunte de los pibes: clips, audios, encuestas, bardo en un solo lugar.";
+
 export const metadata: Metadata = {
-  title: "SimuHub | Telemetría de Comunidad",
-  description:
-    "SimuHub: comunidad de simracing con clips, setups y radar en vivo.",
+  metadataBase: new URL("https://simuhub.vercel.app"),
+  title: {
+    default: "SimuHub",
+    template: "%s · SimuHub",
+  },
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: "SimuHub",
+    locale: "es_AR",
+    title: "SimuHub",
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary",
+    title: "SimuHub",
+    description: SITE_DESCRIPTION,
+  },
 };
 
 // Se ejecuta antes del primer paint para evitar el "flash" de tema incorrecto.

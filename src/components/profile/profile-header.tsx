@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ProfileAppearanceForm } from "@/components/profile/profile-appearance-form";
 
 interface ProfileHeaderProps {
@@ -12,6 +12,7 @@ interface ProfileHeaderProps {
   safeAvatarUrl: string | null;
   safeBannerUrl: string | null;
   isOwner: boolean;
+  initialOpenEditor?: boolean;
   hasLinkedTwitchIdentity?: boolean;
   canUnlinkTwitch?: boolean;
   isLive: boolean;
@@ -33,6 +34,7 @@ export function ProfileHeader({
   safeAvatarUrl,
   safeBannerUrl,
   isOwner,
+  initialOpenEditor = false,
   hasLinkedTwitchIdentity = false,
   canUnlinkTwitch = false,
   isLive,
@@ -40,8 +42,30 @@ export function ProfileHeader({
   streamGameName,
   counts,
 }: ProfileHeaderProps) {
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(initialOpenEditor);
   const initials = username.slice(0, 2).toUpperCase();
+
+  useEffect(() => {
+    if (!isOwner) {
+      return;
+    }
+
+    const syncEditorWithHash = () => {
+      if (window.location.hash === "#iracing") {
+        setIsEditing(true);
+        window.requestAnimationFrame(() => {
+          document.getElementById("iracing")?.scrollIntoView({ block: "center" });
+        });
+      }
+    };
+
+    const rafId = window.requestAnimationFrame(syncEditorWithHash);
+    window.addEventListener("hashchange", syncEditorWithHash);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("hashchange", syncEditorWithHash);
+    };
+  }, [isOwner]);
 
   return (
     <header className="animate-enter min-w-0">
@@ -122,7 +146,7 @@ export function ProfileHeader({
           {bio ?? "Todavía no puso nada acá."}
         </p>
 
-        {(twitchUsername || iracingName) && (
+        {(twitchUsername || iracingName || isOwner) && (
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-xs">
             {twitchUsername && (
               <a
@@ -134,10 +158,30 @@ export function ProfileHeader({
                 <span className="truncate">twitch.tv/{twitchUsername} ↗</span>
               </a>
             )}
-            {iracingName && (
+            {iracingName ? (
               <span className="min-w-0 truncate text-muted">
                 iRacing: <span className="text-fg">{iracingName}</span>
               </span>
+            ) : (
+              isOwner && (
+                <a
+                  href="#iracing"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setIsEditing(true);
+                    window.history.replaceState(null, "", "#iracing");
+                    window.requestAnimationFrame(() => {
+                      document
+                        .getElementById("iracing")
+                        ?.scrollIntoView({ block: "center" });
+                      document.getElementById("profile-iracing-name")?.focus();
+                    });
+                  }}
+                  className="inline-flex min-h-[40px] items-center font-medium text-muted transition-[color,transform] duration-150 hover:text-accent active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+                >
+                  + Sumar piloto de iRacing
+                </a>
+              )
             )}
           </div>
         )}
@@ -177,6 +221,7 @@ export function ProfileHeader({
           hasLinkedTwitchIdentity={hasLinkedTwitchIdentity}
           canUnlinkTwitch={canUnlinkTwitch}
           initialBio={bio}
+          initialIracingName={iracingName}
           initialAvatarUrl={safeAvatarUrl}
           initialBannerUrl={safeBannerUrl}
           onClose={() => setIsEditing(false)}
