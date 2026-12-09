@@ -61,6 +61,9 @@ export const postAudioFileSchema = z.object({
 });
 
 export const MAX_POST_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_POST_IMAGE_MB = Math.round(
+  MAX_POST_IMAGE_BYTES / (1024 * 1024),
+);
 
 export const ALLOWED_POST_IMAGE_MIME_TO_EXT = {
   "image/jpeg": "jpg",
@@ -92,7 +95,10 @@ export const postImageFileSchema = z.object({
     })
     .int()
     .min(1, "La imagen está vacía.")
-    .max(MAX_POST_IMAGE_BYTES, "La imagen no puede pesar más de 5 MB."),
+    .max(
+      MAX_POST_IMAGE_BYTES,
+      `La imagen no puede pesar más de ${MAX_POST_IMAGE_MB} MB.`,
+    ),
   mime: z.enum(ALLOWED_POST_IMAGE_MIMES, {
     error: "Formato no compatible. Usá JPG, PNG, WEBP o GIF.",
   }),

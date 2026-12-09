@@ -1,6 +1,14 @@
 "use client";
 
-import { useId, useRef, useState, useTransition, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   clearUnlinkedTwitchAction,
@@ -9,6 +17,12 @@ import {
 } from "@/actions/profile";
 import { syncTwitchStatusAction } from "@/actions/stream";
 import { createClient } from "@/lib/supabase/client";
+import { isSafeHttpUrl } from "@/validators/post";
+import {
+  MAX_PROFILE_IMAGE_BYTES,
+  MAX_PROFILE_IMAGE_MB,
+  normalizeProfileImageMime,
+} from "@/validators/profile";
 
 type ProfileAppearanceFormProps = {
   username: string;
@@ -16,8 +30,215 @@ type ProfileAppearanceFormProps = {
   hasLinkedTwitchIdentity?: boolean;
   canUnlinkTwitch?: boolean;
   initialBio: string | null;
+  initialAvatarUrl?: string | null;
+  initialBannerUrl?: string | null;
   onClose?: () => void;
 };
+
+type ProfileImageKind = "avatar" | "banner";
+
+type ProfileImageSlotState = {
+  file: File | null;
+  previewUrl: string | null;
+  error: string | null;
+  resetKey: number;
+};
+
+const EMPTY_IMAGE_SLOT: ProfileImageSlotState = {
+  file: null,
+  previewUrl: null,
+  error: null,
+  resetKey: 0,
+};
+
+function useProfileImageSlot(kind: ProfileImageKind) {
+  const [slot, setSlot] = useState<ProfileImageSlotState>(EMPTY_IMAGE_SLOT);
+
+  useEffect(() => {
+    const objectUrl = slot.previewUrl;
+    return () => {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [slot.previewUrl]);
+
+  function clear(preserveError = false) {
+    setSlot((prev) => ({
+      file: null,
+      previewUrl: null,
+      error: preserveError ? prev.error : null,
+      resetKey: prev.resetKey + 1,
+    }));
+  }
+
+  function setError(message: string | null) {
+    setSlot((prev) => ({
+      ...prev,
+      error: message,
+    }));
+  }
+
+  function handleChange(
+    event: ChangeEvent<HTMLInputElement>,
+    onValidPick?: () => void,
+  ) {
+    const picked = event.target.files?.[0];
+    if (!picked || picked.size === 0) {
+      clear();
+      return;
+    }
+
+    if (picked.size > MAX_PROFILE_IMAGE_BYTES) {
+      event.target.value = "";
+      setSlot((prev) => ({
+        file: null,
+        previewUrl: null,
+        error: `La imagen de ${kind} supera el límite de ${MAX_PROFILE_IMAGE_MB} MB.`,
+        resetKey: prev.resetKey + 1,
+      }));
+      return;
+    }
+
+    const normalizedMime = normalizeProfileImageMime(picked.type);
+    if (!normalizedMime) {
+      event.target.value = "";
+      setSlot((prev) => ({
+        file: null,
+        previewUrl: null,
+        error: "Formato no soportado. Usá JPG, PNG, WEBP o GIF.",
+        resetKey: prev.resetKey + 1,
+      }));
+      return;
+    }
+
+    onValidPick?.();
+    setSlot((prev) => ({
+      file: picked,
+      previewUrl: URL.createObjectURL(picked),
+      error: null,
+      resetKey: prev.resetKey,
+    }));
+  }
+
+  return {
+    file: slot.file,
+    previewUrl: slot.previewUrl,
+    error: slot.error,
+    resetKey: slot.resetKey,
+    clear,
+    setError,
+    handleChange,
+  };
+}
+
+type ProfileImageFieldProps = {
+  kind: ProfileImageKind;
+  inputId: string;
+  label: string;
+  currentUrl: string | null;
+  username: string;
+  disabled: boolean;
+  slot: ReturnType<typeof useProfileImageSlot>;
+  onValidPick: () => void;
+};
+
+function ProfileImageField({
+  kind,
+  inputId,
+  label,
+  currentUrl,
+  username,
+  disabled,
+  slot,
+  onValidPick,
+}: ProfileImageFieldProps) {
+  const safeCurrentUrl = isSafeHttpUrl(currentUrl) ? currentUrl : null;
+  const displayedUrl = slot.previewUrl ?? safeCurrentUrl;
+  const initials = username.slice(0, 2).toUpperCase();
+
+  return (
+    <div className="min-w-0 space-y-2">
+      <label htmlFor={inputId} className="block text-xs font-medium text-fg">
+        {label}{" "}
+        <span className="text-[11px] font-normal text-muted">
+          (JPG, PNG, WEBP, GIF · máx. {MAX_PROFILE_IMAGE_MB} MB)
+        </span>
+      </label>
+
+      <div className="flex items-center gap-3">
+        {kind === "avatar" ? (
+          displayedUrl ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={displayedUrl}
+              alt={`Vista previa de avatar de ${username}`}
+              className="h-12 w-12 shrink-0 rounded-xl border border-line bg-bg object-cover"
+            />
+          ) : (
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-line bg-bg font-mono text-xs font-bold text-muted">
+              {initials}
+            </div>
+          )
+        ) : (
+          <div className="h-12 w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-bg">
+            {displayedUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={displayedUrl}
+                alt={`Vista previa de banner de ${username}`}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center px-1 text-[10px] text-muted">
+                Sin banner
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="min-w-0 flex-1">
+          {slot.file ? (
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="min-w-0 truncate text-fg">{slot.file.name}</span>
+              <button
+                type="button"
+                onClick={() => slot.clear()}
+                disabled={disabled}
+                className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center px-1.5 text-xs font-medium text-muted transition-colors hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
+              >
+                Quitar
+              </button>
+            </div>
+          ) : (
+            <p className="text-xs text-muted">
+              {safeCurrentUrl
+                ? "Podés reemplazarlo opcionalmente."
+                : "Opcional."}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <input
+        key={slot.resetKey}
+        id={inputId}
+        name={kind}
+        type="file"
+        disabled={disabled}
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        onChange={(event) => slot.handleChange(event, onValidPick)}
+        className="block min-h-[44px] w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-fg hover:file:bg-accent hover:file:text-on-accent disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0 sm:text-xs"
+      />
+
+      {slot.error && (
+        <p role="alert" className="text-xs text-danger">
+          {slot.error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function ProfileAppearanceForm({
   username,
@@ -25,10 +246,11 @@ export function ProfileAppearanceForm({
   hasLinkedTwitchIdentity = false,
   canUnlinkTwitch = false,
   initialBio,
+  initialAvatarUrl = null,
+  initialBannerUrl = null,
   onClose,
 }: ProfileAppearanceFormProps) {
   const router = useRouter();
-  const formRef = useRef<HTMLFormElement>(null);
   const deleteDialogRef = useRef<HTMLDialogElement>(null);
   const deleteTitleId = useId();
   const deleteInputId = useId();
@@ -42,6 +264,8 @@ export function ProfileAppearanceForm({
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, startDeleteTransition] = useTransition();
+  const avatarSlot = useProfileImageSlot("avatar");
+  const bannerSlot = useProfileImageSlot("banner");
 
   const isTwitchLinked = Boolean(hasLinkedTwitchIdentity && twitchUsername);
   const isDeleteConfirmed =
@@ -192,30 +416,64 @@ export function ProfileAppearanceForm({
     }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function clearStatusMessages() {
     setErrorMessage(null);
     setSuccessMessage(null);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    clearStatusMessages();
+    avatarSlot.setError(null);
+    bannerSlot.setError(null);
+
+    if (avatarSlot.file && avatarSlot.file.size > MAX_PROFILE_IMAGE_BYTES) {
+      avatarSlot.setError(
+        `La imagen de avatar supera el límite de ${MAX_PROFILE_IMAGE_MB} MB.`,
+      );
+      return;
+    }
+
+    if (bannerSlot.file && bannerSlot.file.size > MAX_PROFILE_IMAGE_BYTES) {
+      bannerSlot.setError(
+        `La imagen de banner supera el límite de ${MAX_PROFILE_IMAGE_MB} MB.`,
+      );
+      return;
+    }
 
     const formData = new FormData(event.currentTarget);
+
+    if (avatarSlot.file && avatarSlot.file.size > 0) {
+      formData.set("avatar", avatarSlot.file);
+    } else {
+      formData.delete("avatar");
+    }
+
+    if (bannerSlot.file && bannerSlot.file.size > 0) {
+      formData.set("banner", bannerSlot.file);
+    } else {
+      formData.delete("banner");
+    }
 
     startTransition(async () => {
       const result = await updateProfileAppearance(formData);
 
       if (!result.ok) {
-        setErrorMessage(result.error ?? "No se pudo actualizar tu perfil.");
+        if (result.fieldErrors?.avatar) {
+          avatarSlot.setError(result.fieldErrors.avatar);
+        }
+        if (result.fieldErrors?.banner) {
+          bannerSlot.setError(result.fieldErrors.banner);
+        }
+        if (!result.fieldErrors?.avatar && !result.fieldErrors?.banner) {
+          setErrorMessage(result.error ?? "No se pudo actualizar tu perfil.");
+        }
         return;
       }
 
       setSuccessMessage(result.message ?? "Perfil actualizado.");
-      const avatarInput = formRef.current?.elements.namedItem("avatar");
-      const bannerInput = formRef.current?.elements.namedItem("banner");
-      if (avatarInput instanceof HTMLInputElement) {
-        avatarInput.value = "";
-      }
-      if (bannerInput instanceof HTMLInputElement) {
-        bannerInput.value = "";
-      }
+      avatarSlot.clear();
+      bannerSlot.clear();
       router.refresh();
     });
   }
@@ -301,11 +559,7 @@ export function ProfileAppearanceForm({
         )}
       </div>
 
-      <form
-        ref={formRef}
-        onSubmit={handleSubmit}
-        className="mt-4 space-y-4"
-      >
+      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <label
@@ -331,43 +585,27 @@ export function ProfileAppearanceForm({
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="min-w-0">
-            <label
-              htmlFor="profile-avatar"
-              className="mb-1.5 block text-xs font-medium text-fg"
-            >
-              Avatar{" "}
-              <span className="text-[11px] font-normal text-muted">
-                (JPG, PNG, WEBP · máx. 5 MB)
-              </span>
-            </label>
-            <input
-              id="profile-avatar"
-              name="avatar"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="block min-h-[44px] w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-fg hover:file:bg-accent hover:file:text-on-accent sm:min-h-0 sm:text-xs"
-            />
-          </div>
+          <ProfileImageField
+            kind="avatar"
+            inputId="profile-avatar"
+            label="Avatar"
+            currentUrl={initialAvatarUrl}
+            username={username}
+            disabled={isPending || isDeleting}
+            slot={avatarSlot}
+            onValidPick={clearStatusMessages}
+          />
 
-          <div className="min-w-0">
-            <label
-              htmlFor="profile-banner"
-              className="mb-1.5 block text-xs font-medium text-fg"
-            >
-              Banner{" "}
-              <span className="text-[11px] font-normal text-muted">
-                (JPG, PNG, WEBP · máx. 5 MB)
-              </span>
-            </label>
-            <input
-              id="profile-banner"
-              name="banner"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="block min-h-[44px] w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-fg hover:file:bg-accent hover:file:text-on-accent sm:min-h-0 sm:text-xs"
-            />
-          </div>
+          <ProfileImageField
+            kind="banner"
+            inputId="profile-banner"
+            label="Banner"
+            currentUrl={initialBannerUrl}
+            username={username}
+            disabled={isPending || isDeleting}
+            slot={bannerSlot}
+            onValidPick={clearStatusMessages}
+          />
         </div>
 
         {errorMessage && (

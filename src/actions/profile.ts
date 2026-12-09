@@ -15,10 +15,16 @@ import {
 import { isValidUuid } from "@/validators/interaction";
 import { isSafeHttpUrl } from "@/validators/post";
 import {
+  ALLOWED_PROFILE_IMAGE_MIME_TO_EXT,
   createProfileCommentSchema,
   deleteOwnAccountSchema,
+  MAX_PROFILE_IMAGE_BYTES,
+  MAX_PROFILE_IMAGE_MB,
+  normalizeProfileImageMime,
   onboardingProfileSchema,
+  profileImageFileSchema,
   updateProfileCustomizationSchema,
+  type AllowedProfileImageMime,
 } from "@/validators/profile";
 
 export type OnboardingActionState = {
@@ -33,6 +39,10 @@ export type UpdateProfileAppearanceResult = {
   ok: boolean;
   message?: string;
   error?: string;
+  fieldErrors?: {
+    avatar?: string;
+    banner?: string;
+  };
 };
 
 export type ProfileCommentActionState = {
@@ -113,21 +123,69 @@ async function purgeUserStorageBucket(
 }
 
 const PROFILE_MEDIA_BUCKET = "profile-media";
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_IMAGE_BYTES = MAX_PROFILE_IMAGE_BYTES;
+const MAX_IMAGE_MB = MAX_PROFILE_IMAGE_MB;
 
-const ALLOWED_IMAGE_MIME_TO_EXT = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-} as const;
+function extractProfileMediaObjectPath(
+  publicUrl: string | null,
+  ownerId: string,
+): string | null {
+  if (!publicUrl) {
+    return null;
+  }
 
-type AllowedImageMime = keyof typeof ALLOWED_IMAGE_MIME_TO_EXT;
+  try {
+    const parsedUrl = new URL(publicUrl);
+    const marker = `/storage/v1/object/public/${PROFILE_MEDIA_BUCKET}/`;
+    const markerIndex = parsedUrl.pathname.indexOf(marker);
+    if (markerIndex === -1) {
+      return null;
+    }
 
-function isAllowedImageMime(mime: string): mime is AllowedImageMime {
-  return mime in ALLOWED_IMAGE_MIME_TO_EXT;
+    const rawPath = decodeURIComponent(
+      parsedUrl.pathname.slice(markerIndex + marker.length),
+    );
+    return rawPath.startsWith(`${ownerId}/`) ? rawPath : null;
+  } catch {
+    return null;
+  }
 }
 
-function matchesImageSignature(bytes: Uint8Array, mime: AllowedImageMime): boolean {
+async function removeProfileMediaObjectsQuietly(
+  userClient: SupabaseClient,
+  paths: Array<string | null>,
+): Promise<void> {
+  const uniquePaths = Array.from(
+    new Set(paths.filter((path): path is string => Boolean(path))),
+  );
+  if (uniquePaths.length === 0) {
+    return;
+  }
+
+  try {
+    const adminResult = createAdminClient();
+    const storageClient = adminResult.ok ? adminResult.client : userClient;
+    const { error } = await storageClient.storage
+      .from(PROFILE_MEDIA_BUCKET)
+      .remove(uniquePaths);
+    if (error) {
+      console.error(
+        `Error removing object(s) from ${PROFILE_MEDIA_BUCKET}:`,
+        error,
+      );
+    }
+  } catch (error) {
+    console.error(
+      `Unexpected error removing object(s) from ${PROFILE_MEDIA_BUCKET}:`,
+      error,
+    );
+  }
+}
+
+function matchesImageSignature(
+  bytes: Uint8Array,
+  mime: AllowedProfileImageMime,
+): boolean {
   if (mime === "image/jpeg") {
     return (
       bytes.length >= 3 &&
@@ -147,6 +205,18 @@ function matchesImageSignature(bytes: Uint8Array, mime: AllowedImageMime): boole
     );
   }
 
+  if (mime === "image/gif") {
+    return (
+      bytes.length >= 6 &&
+      bytes[0] === 0x47 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x38 &&
+      (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+      bytes[5] === 0x61
+    );
+  }
+
   // RIFF....WEBP
   return (
     bytes.length >= 12 &&
@@ -163,8 +233,8 @@ function matchesImageSignature(bytes: Uint8Array, mime: AllowedImageMime): boole
 
 type ValidatedImageUpload = {
   kind: "avatar" | "banner";
-  ext: (typeof ALLOWED_IMAGE_MIME_TO_EXT)[AllowedImageMime];
-  mime: AllowedImageMime;
+  ext: (typeof ALLOWED_PROFILE_IMAGE_MIME_TO_EXT)[AllowedProfileImageMime];
+  mime: AllowedProfileImageMime;
   buffer: Buffer;
 };
 
@@ -172,45 +242,48 @@ async function validateProfileImageFile(
   kind: "avatar" | "banner",
   entry: FormDataEntryValue | null,
 ): Promise<{ upload?: ValidatedImageUpload; error?: string }> {
-  if (!entry || !(entry instanceof File)) {
+  if (!entry || !(entry instanceof File) || entry.size === 0) {
     return {};
   }
 
-  if (entry.size === 0) {
-    if (entry.name === "") {
-      return {};
-    }
-    return {
-      error: `El archivo de ${kind === "avatar" ? "avatar" : "banner"} está vacío.`,
-    };
-  }
+  const kindLabel = kind === "avatar" ? "avatar" : "banner";
 
   if (entry.size > MAX_IMAGE_BYTES) {
     return {
-      error: `La imagen de ${kind === "avatar" ? "avatar" : "banner"} supera el límite de 5 MB.`,
+      error: `La imagen de ${kindLabel} supera el límite de ${MAX_IMAGE_MB} MB.`,
     };
   }
 
-  if (!isAllowedImageMime(entry.type)) {
+  const normalizedMime = normalizeProfileImageMime(entry.type);
+  const zodValidation = profileImageFileSchema.safeParse({
+    size: entry.size,
+    mime: normalizedMime,
+  });
+
+  if (!zodValidation.success) {
+    const firstIssue = zodValidation.error.issues[0]?.message;
     return {
-      error: `Formato no soportado en ${kind === "avatar" ? "avatar" : "banner"}. Usá JPG, PNG o WEBP.`,
+      error:
+        firstIssue ??
+        `Formato no soportado en ${kindLabel}. Usá JPG, PNG, WEBP o GIF.`,
     };
   }
 
+  const validMime = zodValidation.data.mime;
   const arrayBuffer = await entry.arrayBuffer();
   const bytes = new Uint8Array(arrayBuffer);
 
-  if (!matchesImageSignature(bytes, entry.type)) {
+  if (!matchesImageSignature(bytes, validMime)) {
     return {
-      error: `El archivo de ${kind === "avatar" ? "avatar" : "banner"} no coincide con una imagen válida.`,
+      error: `El archivo de ${kindLabel} no coincide con una imagen válida.`,
     };
   }
 
   return {
     upload: {
       kind,
-      ext: ALLOWED_IMAGE_MIME_TO_EXT[entry.type],
-      mime: entry.type,
+      ext: ALLOWED_PROFILE_IMAGE_MIME_TO_EXT[validMime],
+      mime: validMime,
       buffer: Buffer.from(arrayBuffer),
     },
   };
@@ -564,7 +637,12 @@ export async function updateProfileAppearance(
 
   const profile = await prisma.profile.findUnique({
     where: { id: user.id },
-    select: { id: true, username: true },
+    select: {
+      id: true,
+      username: true,
+      avatarUrl: true,
+      bannerUrl: true,
+    },
   });
 
   if (!profile) {
@@ -579,28 +657,31 @@ export async function updateProfileAppearance(
     validateProfileImageFile("banner", formData.get("banner")),
   ]);
 
-  if (avatarValidation.error) {
-    return { ok: false, error: avatarValidation.error };
-  }
-  if (bannerValidation.error) {
-    return { ok: false, error: bannerValidation.error };
+  if (avatarValidation.error || bannerValidation.error) {
+    return {
+      ok: false,
+      error: avatarValidation.error ?? bannerValidation.error,
+      fieldErrors: {
+        ...(avatarValidation.error ? { avatar: avatarValidation.error } : {}),
+        ...(bannerValidation.error ? { banner: bannerValidation.error } : {}),
+      },
+    };
   }
 
   async function uploadValidatedImage(
     upload: ValidatedImageUpload | undefined,
-  ): Promise<{ url?: string; error?: string }> {
+  ): Promise<{ url?: string; path?: string; error?: string }> {
     if (!upload) {
       return {};
     }
 
-    const timestamp = Date.now();
-    const path = `${user!.id}/${upload.kind}-${timestamp}.${upload.ext}`;
+    const path = `${user!.id}/${upload.kind}-${Date.now()}-${crypto.randomUUID()}.${upload.ext}`;
 
     const { error: uploadError } = await supabase.storage
       .from(PROFILE_MEDIA_BUCKET)
       .upload(path, upload.buffer, {
         contentType: upload.mime,
-        upsert: true,
+        upsert: false,
       });
 
     if (uploadError) {
@@ -615,12 +696,13 @@ export async function updateProfileAppearance(
       .getPublicUrl(path);
 
     if (!isSafeHttpUrl(urlData.publicUrl)) {
+      await removeProfileMediaObjectsQuietly(supabase, [path]);
       return {
         error: `La URL pública devuelta para el ${upload.kind === "avatar" ? "avatar" : "banner"} no es válida.`,
       };
     }
 
-    return { url: urlData.publicUrl };
+    return { url: urlData.publicUrl, path };
   }
 
   const [avatarUpload, bannerUpload] = await Promise.all([
@@ -628,12 +710,27 @@ export async function updateProfileAppearance(
     uploadValidatedImage(bannerValidation.upload),
   ]);
 
-  if (avatarUpload.error) {
-    return { ok: false, error: avatarUpload.error };
+  if (avatarUpload.error || bannerUpload.error) {
+    await removeProfileMediaObjectsQuietly(supabase, [
+      avatarUpload.error ? null : (avatarUpload.path ?? null),
+      bannerUpload.error ? null : (bannerUpload.path ?? null),
+    ]);
+    return {
+      ok: false,
+      error: avatarUpload.error ?? bannerUpload.error,
+      fieldErrors: {
+        ...(avatarUpload.error ? { avatar: avatarUpload.error } : {}),
+        ...(bannerUpload.error ? { banner: bannerUpload.error } : {}),
+      },
+    };
   }
-  if (bannerUpload.error) {
-    return { ok: false, error: bannerUpload.error };
-  }
+
+  const previousAvatarPath = avatarUpload.url
+    ? extractProfileMediaObjectPath(profile.avatarUrl, user.id)
+    : null;
+  const previousBannerPath = bannerUpload.url
+    ? extractProfileMediaObjectPath(profile.bannerUrl, user.id)
+    : null;
 
   try {
     await prisma.profile.update({
@@ -645,11 +742,27 @@ export async function updateProfileAppearance(
       },
     });
   } catch (error) {
+    await removeProfileMediaObjectsQuietly(supabase, [
+      avatarUpload.path ?? null,
+      bannerUpload.path ?? null,
+    ]);
     console.error("Error updating profile appearance:", error);
     return {
       ok: false,
       error: "No pudimos guardar los cambios de tu perfil.",
     };
+  }
+
+  // Limpiamos en Storage solo la imagen anterior de la categoría reemplazada.
+  const replacedPaths: string[] = [];
+  if (previousAvatarPath && previousAvatarPath !== avatarUpload.path) {
+    replacedPaths.push(previousAvatarPath);
+  }
+  if (previousBannerPath && previousBannerPath !== bannerUpload.path) {
+    replacedPaths.push(previousBannerPath);
+  }
+  if (replacedPaths.length > 0) {
+    await removeProfileMediaObjectsQuietly(supabase, replacedPaths);
   }
 
   revalidatePath("/");

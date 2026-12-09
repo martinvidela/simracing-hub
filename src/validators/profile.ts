@@ -1,6 +1,51 @@
 import { z } from "zod";
 import { emptyToUndefined } from "@/validators/helpers";
 
+export const MAX_PROFILE_IMAGE_BYTES = 4 * 1024 * 1024;
+export const MAX_PROFILE_IMAGE_MB = Math.round(
+  MAX_PROFILE_IMAGE_BYTES / (1024 * 1024),
+);
+
+export const ALLOWED_PROFILE_IMAGE_MIME_TO_EXT = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+} as const;
+
+export type AllowedProfileImageMime =
+  keyof typeof ALLOWED_PROFILE_IMAGE_MIME_TO_EXT;
+
+const ALLOWED_PROFILE_IMAGE_MIMES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+] as const satisfies readonly AllowedProfileImageMime[];
+
+export function normalizeProfileImageMime(
+  rawMime: string,
+): AllowedProfileImageMime | null {
+  const baseMime = rawMime.split(";")[0]?.trim().toLowerCase() ?? "";
+  return ALLOWED_PROFILE_IMAGE_MIMES.find((mime) => mime === baseMime) ?? null;
+}
+
+export const profileImageFileSchema = z.object({
+  size: z
+    .number({
+      error: "El tamaño de la imagen no es válido.",
+    })
+    .int()
+    .min(1)
+    .max(
+      MAX_PROFILE_IMAGE_BYTES,
+      `La imagen supera el límite de ${MAX_PROFILE_IMAGE_MB} MB.`,
+    ),
+  mime: z.enum(ALLOWED_PROFILE_IMAGE_MIMES, {
+    error: "Formato no soportado. Usá JPG, PNG, WEBP o GIF.",
+  }),
+});
+
 export const onboardingProfileSchema = z.object({
   username: z
     .string({

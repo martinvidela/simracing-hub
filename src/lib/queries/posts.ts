@@ -116,6 +116,22 @@ export async function getFeedPosts(
           comments: true,
         },
       },
+      comments: {
+        orderBy: {
+          createdAt: "desc",
+        },
+        take: 2,
+        select: {
+          id: true,
+          content: true,
+          createdAt: true,
+          author: {
+            select: {
+              username: true,
+            },
+          },
+        },
+      },
     },
   });
 

@@ -14,6 +14,7 @@ import {
   MAX_POST_AUDIO_BYTES,
   MAX_POST_AUDIO_SECONDS,
   MAX_POST_IMAGE_BYTES,
+  MAX_POST_IMAGE_MB,
   MIN_POST_AUDIO_SECONDS,
   normalizeAudioMime,
   normalizePostImageMime,
@@ -219,7 +220,7 @@ export function CreatePostForm() {
     }
 
     if (file.size > MAX_POST_IMAGE_BYTES) {
-      setImageError("La imagen supera el límite de 5 MB.");
+      setImageError(`La imagen supera el límite de ${MAX_POST_IMAGE_MB} MB.`);
       if (imageInputRef.current) {
         imageInputRef.current.value = "";
       }
@@ -902,7 +903,8 @@ export function CreatePostForm() {
             </div>
 
             <p className="text-[11px] text-muted">
-              Imagen hasta 5 MB · Audio hasta 20s
+              Imagen hasta {MAX_POST_IMAGE_MB} MB · Audio hasta{" "}
+              {MAX_POST_AUDIO_SECONDS}s
             </p>
 
             {imageAttachment && (

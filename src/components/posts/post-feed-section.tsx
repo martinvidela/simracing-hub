@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { CommentIcon } from "@/components/comments/comment-icon";
 import { DeletePostButton } from "@/components/posts/delete-post-button";
 import { MediaPreview } from "@/components/posts/media-preview";
 import { PollCard } from "@/components/posts/poll-card";
@@ -10,6 +11,7 @@ import { PostImage } from "@/components/posts/post-image";
 import { VoteControls } from "@/components/posts/vote-controls";
 import { ReportPostButton } from "@/components/reports/report-post-button";
 import { LiveRadarStrip } from "@/components/streams/live-radar-strip";
+import { formatCompactDate } from "@/lib/date";
 import { prisma } from "@/lib/prisma";
 import { getFeedPosts } from "@/lib/queries/posts";
 import { getReportStatusByPostIds } from "@/lib/queries/reports";
@@ -25,45 +27,8 @@ type PostFeedSectionProps = {
   searchParamsPromise: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const SHORT_MONTHS = [
-  "ene",
-  "feb",
-  "mar",
-  "abr",
-  "may",
-  "jun",
-  "jul",
-  "ago",
-  "sep",
-  "oct",
-  "nov",
-  "dic",
-] as const;
-
 function readServerNowMs(): number {
   return Date.now();
-}
-
-function formatCompactDate(date: Date, nowMs: number): string {
-  const diffMs = Math.max(0, nowMs - date.getTime());
-  const diffMin = Math.floor(diffMs / 60_000);
-  if (diffMin < 1) {
-    return "ahora";
-  }
-  if (diffMin < 60) {
-    return `${diffMin} m`;
-  }
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) {
-    return `${diffHours} h`;
-  }
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) {
-    return `${diffDays} d`;
-  }
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = SHORT_MONTHS[date.getMonth()] ?? "ene";
-  return `${day}-${month}`;
 }
 
 export async function PostFeedSection({
@@ -280,8 +245,17 @@ export async function PostFeedSection({
 
                     <Link
                       href={`/post/${post.id}`}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+                      className={`inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 ${
+                        post._count.comments > 0
+                          ? "bg-accent-soft/80 text-fg hover:bg-accent-soft"
+                          : "text-muted hover:bg-surface-2/60 hover:text-fg"
+                      }`}
                     >
+                      <CommentIcon
+                        className={
+                          post._count.comments > 0 ? "text-accent" : undefined
+                        }
+                      />
                       <span className="font-mono font-semibold tabular-nums">
                         {post._count.comments}
                       </span>
@@ -311,6 +285,40 @@ export async function PostFeedSection({
                     </div>
                   )}
                 </div>
+
+                {post._count.comments > 0 && post.comments.length > 0 && (
+                  <div className="mt-2.5 space-y-1.5 border-l-2 border-line pl-3">
+                    {post.comments.map((comment) => (
+                      <div
+                        key={comment.id}
+                        className="min-w-0 text-xs leading-relaxed"
+                      >
+                        <p className="line-clamp-2 break-words [overflow-wrap:anywhere] text-muted">
+                          <Link
+                            href={`/u/${comment.author.username}`}
+                            className="mr-1.5 font-semibold text-fg transition-[color] duration-150 hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          >
+                            @{comment.author.username}
+                          </Link>
+                          {comment.content}
+                        </p>
+                      </div>
+                    ))}
+
+                    {post._count.comments > 2 && (
+                      <Link
+                        href={`/post/${post.id}`}
+                        className="inline-flex min-h-[36px] items-center text-xs font-medium text-muted transition-[color] duration-150 hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+                      >
+                        Ver los{" "}
+                        <span className="font-mono tabular-nums">
+                          {post._count.comments}
+                        </span>{" "}
+                        comentarios →
+                      </Link>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}

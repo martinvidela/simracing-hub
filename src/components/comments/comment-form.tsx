@@ -32,7 +32,7 @@ export function CommentForm({
     <form
       key={state.resetToken ?? "initial"}
       action={formAction}
-      className="space-y-3"
+      className="space-y-2.5"
     >
       <input type="hidden" name="postId" value={postId} />
       {parentId && <input type="hidden" name="parentId" value={parentId} />}
@@ -45,7 +45,7 @@ export function CommentForm({
           minLength={1}
           maxLength={1000}
           placeholder={placeholder}
-          className="min-h-[44px] w-full resize-y rounded-xl border border-line bg-bg px-3.5 py-2.5 text-base text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:px-4 sm:text-sm"
+          className="min-h-[44px] w-full resize-y rounded-lg border border-line bg-bg px-3 py-2 text-base text-fg placeholder:text-muted/70 transition-[border-color] duration-150 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40 sm:px-3.5 sm:text-sm"
         />
         {state.fieldErrors?.content?.[0] && (
           <p className="mt-1.5 text-xs text-danger">
@@ -55,21 +55,15 @@ export function CommentForm({
       </div>
 
       {state.error && !state.fieldErrors?.content?.[0] && (
-        <div
-          role="alert"
-          className="rounded-xl border border-danger/50 bg-danger/10 px-3.5 py-2.5 text-xs text-danger"
-        >
+        <p role="alert" className="text-xs text-danger">
           {state.error}
-        </div>
+        </p>
       )}
 
       {state.successMessage && !state.error && (
-        <div
-          role="status"
-          className="rounded-xl border border-accent bg-accent-soft px-3.5 py-2 text-xs text-fg"
-        >
+        <p role="status" className="text-xs text-muted">
           {state.successMessage}
-        </div>
+        </p>
       )}
 
       <div className="flex items-center justify-end gap-2">
@@ -77,7 +71,7 @@ export function CommentForm({
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl border border-line bg-surface-2 px-3.5 py-2 font-mono text-xs text-muted transition hover:border-accent hover:text-fg sm:min-h-0"
+            className="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg px-3 py-1.5 text-xs font-medium text-muted transition-[transform,color,background-color] duration-150 hover:bg-surface-2/60 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
           >
             Cancelar
           </button>
@@ -85,7 +79,7 @@ export function CommentForm({
         <button
           type="submit"
           disabled={isPending}
-          className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent/85 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
+          className="inline-flex min-h-[44px] cursor-pointer items-center rounded-lg bg-accent px-4 py-1.5 text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[38px]"
         >
           {isPending ? "Enviando..." : submitLabel}
         </button>

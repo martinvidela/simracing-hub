@@ -177,6 +177,8 @@ export function ProfileHeader({
           hasLinkedTwitchIdentity={hasLinkedTwitchIdentity}
           canUnlinkTwitch={canUnlinkTwitch}
           initialBio={bio}
+          initialAvatarUrl={safeAvatarUrl}
+          initialBannerUrl={safeBannerUrl}
           onClose={() => setIsEditing(false)}
         />
       )}
