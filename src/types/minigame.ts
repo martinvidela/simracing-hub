@@ -18,10 +18,20 @@ export interface LeaderboardBestTimeEntry {
   bestMs: number;
 }
 
+export interface AllTimeRecordEntry {
+  userId: string;
+  username: string;
+  avatarUrl: string | null;
+  bestMs: number;
+}
+
 export interface GameLeaderboardData {
   game: MinigameKind;
-  topWins: LeaderboardWinsEntry[];
-  top24hBest: LeaderboardBestTimeEntry[];
+  allTimeRecord: AllTimeRecordEntry | null;
+  topWins24h: LeaderboardWinsEntry[];
+  topWinsAllTime: LeaderboardWinsEntry[];
+  topBest24h: LeaderboardBestTimeEntry[];
+  topBestAllTime: LeaderboardBestTimeEntry[];
 }
 
 export interface MinigameLeaderboardsData {

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { SimuHubLogo } from "@/components/brand/simuhub-logo";
 import { NavAuth } from "@/components/nav/nav-auth";
 import { DesktopNavLinks } from "@/components/nav/primary-nav";
+import { ProfileSearchButton } from "@/components/nav/profile-search-button";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import "./globals.css";
 
@@ -87,8 +88,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </Suspense>
             </div>
 
-            <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+            <div className="flex min-w-0 items-center gap-0.5 sm:gap-1.5">
               <ThemeToggle />
+              <ProfileSearchButton />
               <Suspense
                 fallback={
                   <div

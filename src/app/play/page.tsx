@@ -13,7 +13,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "Jugar | SimuHub",
+  title: "Jugar",
   description:
     "Salas en tiempo real de Largada de Semáforo y Clavá el Freno en SimuHub.",
 };
@@ -75,6 +75,7 @@ async function PlayContent({
 
   const currentUser = profile
     ? {
+        id: user!.id,
         username: profile.username,
         avatarUrl: profile.avatarUrl,
       }
@@ -95,11 +96,17 @@ async function PlayContent({
 
 function PlayFallback() {
   return (
-    <div className="space-y-4">
-      <div className="h-14 animate-pulse rounded-2xl border border-line bg-surface" />
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="h-72 animate-pulse rounded-2xl border border-line bg-surface" />
-        <div className="h-56 animate-pulse rounded-2xl border border-line bg-surface" />
+    <div className="space-y-5">
+      <div className="h-12 animate-pulse border-b border-line pb-3">
+        <div className="h-6 w-56 rounded bg-surface-2" />
+      </div>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="h-64 animate-pulse border-b border-line pb-4">
+          <div className="h-full w-full rounded-lg bg-surface-2/60" />
+        </div>
+        <div className="h-44 animate-pulse border-t border-line pt-4 lg:border-t-0 lg:border-l lg:pl-5 lg:pt-0">
+          <div className="h-full w-full rounded-lg bg-surface-2/60" />
+        </div>
       </div>
     </div>
   );

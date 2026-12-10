@@ -16,12 +16,19 @@ interface ProfileSummary {
 const LEADERBOARD_LIMIT = 10;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
-async function fetchTopWinsByGame(game: MinigameType) {
+async function fetchTopWinsByGame(game: MinigameType, since?: Date) {
   return prisma.minigameScore.groupBy({
     by: ["userId"],
     where: {
       game,
       wonRound: true,
+      ...(since
+        ? {
+            createdAt: {
+              gte: since,
+            },
+          }
+        : {}),
     },
     _count: {
       id: true,
@@ -45,22 +52,32 @@ async function fetchTopWinsByGame(game: MinigameType) {
   });
 }
 
-async function fetchTop24hBestByGame(game: MinigameType, since: Date) {
+async function fetchTopBestByGame(game: MinigameType, since?: Date) {
   return prisma.minigameScore.groupBy({
     by: ["userId"],
     where: {
       game,
-      createdAt: {
-        gte: since,
-      },
+      ...(since
+        ? {
+            createdAt: {
+              gte: since,
+            },
+          }
+        : {}),
     },
     _min: {
       scoreMs: true,
+      createdAt: true,
     },
     orderBy: [
       {
         _min: {
           scoreMs: "asc",
+        },
+      },
+      {
+        _min: {
+          createdAt: "asc",
         },
       },
     ],
@@ -70,7 +87,7 @@ async function fetchTop24hBestByGame(game: MinigameType, since: Date) {
 
 function hydrateWins(
   rows: Awaited<ReturnType<typeof fetchTopWinsByGame>>,
-  profilesById: Map<string, ProfileSummary>
+  profilesById: Map<string, ProfileSummary>,
 ): LeaderboardWinsEntry[] {
   return rows.map((row) => {
     const profile = profilesById.get(row.userId);
@@ -83,14 +100,14 @@ function hydrateWins(
   });
 }
 
-function hydrateBest24h(
-  rows: Awaited<ReturnType<typeof fetchTop24hBestByGame>>,
-  profilesById: Map<string, ProfileSummary>
+function hydrateBest(
+  rows: Awaited<ReturnType<typeof fetchTopBestByGame>>,
+  profilesById: Map<string, ProfileSummary>,
 ): LeaderboardBestTimeEntry[] {
   return rows
     .filter(
       (row): row is typeof row & { _min: { scoreMs: number } } =>
-        typeof row._min.scoreMs === "number"
+        typeof row._min.scoreMs === "number",
     )
     .map((row) => {
       const profile = profilesById.get(row.userId);
@@ -104,7 +121,7 @@ function hydrateBest24h(
 }
 
 export async function getUserMinigameBest24h(
-  userId: string
+  userId: string,
 ): Promise<PersonalBest24h> {
   const since = new Date(Date.now() - TWENTY_FOUR_HOURS_MS);
   const rows = await prisma.minigameScore.groupBy({
@@ -141,21 +158,37 @@ export async function getUserMinigameBest24h(
 export async function getMinigameLeaderboards(): Promise<MinigameLeaderboardsData> {
   const since = new Date(Date.now() - TWENTY_FOUR_HOURS_MS);
 
-  const [semaforoWins, semaforoBest24h, frenoWins, frenoBest24h] =
-    await Promise.all([
-      fetchTopWinsByGame("SEMAFORO"),
-      fetchTop24hBestByGame("SEMAFORO", since),
-      fetchTopWinsByGame("FRENO"),
-      fetchTop24hBestByGame("FRENO", since),
-    ]);
+  const [
+    semaforoWins24h,
+    semaforoWinsAllTime,
+    semaforoBest24h,
+    semaforoBestAllTime,
+    frenoWins24h,
+    frenoWinsAllTime,
+    frenoBest24h,
+    frenoBestAllTime,
+  ] = await Promise.all([
+    fetchTopWinsByGame("SEMAFORO", since),
+    fetchTopWinsByGame("SEMAFORO"),
+    fetchTopBestByGame("SEMAFORO", since),
+    fetchTopBestByGame("SEMAFORO"),
+    fetchTopWinsByGame("FRENO", since),
+    fetchTopWinsByGame("FRENO"),
+    fetchTopBestByGame("FRENO", since),
+    fetchTopBestByGame("FRENO"),
+  ]);
 
   const userIds = Array.from(
     new Set([
-      ...semaforoWins.map((row) => row.userId),
+      ...semaforoWins24h.map((row) => row.userId),
+      ...semaforoWinsAllTime.map((row) => row.userId),
       ...semaforoBest24h.map((row) => row.userId),
-      ...frenoWins.map((row) => row.userId),
+      ...semaforoBestAllTime.map((row) => row.userId),
+      ...frenoWins24h.map((row) => row.userId),
+      ...frenoWinsAllTime.map((row) => row.userId),
       ...frenoBest24h.map((row) => row.userId),
-    ])
+      ...frenoBestAllTime.map((row) => row.userId),
+    ]),
   );
 
   const profiles =
@@ -174,19 +207,28 @@ export async function getMinigameLeaderboards(): Promise<MinigameLeaderboardsDat
     profiles.map((profile) => [
       profile.id,
       { username: profile.username, avatarUrl: profile.avatarUrl },
-    ])
+    ]),
   );
+
+  const semaforoBestAllHydrated = hydrateBest(semaforoBestAllTime, profilesById);
+  const frenoBestAllHydrated = hydrateBest(frenoBestAllTime, profilesById);
 
   const semaforo: GameLeaderboardData = {
     game: "SEMAFORO",
-    topWins: hydrateWins(semaforoWins, profilesById),
-    top24hBest: hydrateBest24h(semaforoBest24h, profilesById),
+    allTimeRecord: semaforoBestAllHydrated[0] ?? null,
+    topWins24h: hydrateWins(semaforoWins24h, profilesById),
+    topWinsAllTime: hydrateWins(semaforoWinsAllTime, profilesById),
+    topBest24h: hydrateBest(semaforoBest24h, profilesById),
+    topBestAllTime: semaforoBestAllHydrated,
   };
 
   const freno: GameLeaderboardData = {
     game: "FRENO",
-    topWins: hydrateWins(frenoWins, profilesById),
-    top24hBest: hydrateBest24h(frenoBest24h, profilesById),
+    allTimeRecord: frenoBestAllHydrated[0] ?? null,
+    topWins24h: hydrateWins(frenoWins24h, profilesById),
+    topWinsAllTime: hydrateWins(frenoWinsAllTime, profilesById),
+    topBest24h: hydrateBest(frenoBest24h, profilesById),
+    topBestAllTime: frenoBestAllHydrated,
   };
 
   return { semaforo, freno };

@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -21,6 +20,7 @@ import type {
 interface PlayRoomProps {
   initialRoomCode: string;
   currentUser: {
+    id: string;
     username: string;
     avatarUrl: string | null;
   } | null;
@@ -28,6 +28,7 @@ interface PlayRoomProps {
 }
 
 type RoundPhase = "LOBBY" | "PLAYING" | "CLOSING" | "RESULTS";
+type ConnectionState = "connecting" | "connected" | "reconnecting" | "error";
 
 type RoomModePayload = {
   mode: RoomGameMode;
@@ -63,6 +64,18 @@ type RoundResultPayload = {
   status: RoundResultStatus;
   scoreMs: number | null;
   rawElapsedMs: number | null;
+};
+
+type RoomSyncRequestPayload = {
+  requestedBy: string;
+};
+
+type RoomSyncStatePayload = {
+  targetKey: string;
+  mode: RoomGameMode;
+  phase: RoundPhase;
+  activeRound: RoundStartPayload | null;
+  results: RoundResultPayload[];
 };
 
 type ActiveRound = RoundStartPayload & {
@@ -109,9 +122,8 @@ type SaveStatus =
   | { state: "skipped"; message: string }
   | { state: "error"; message: string };
 
-type RealtimeChannelInstance = ReturnType<
-  ReturnType<typeof createClient>["channel"]
->;
+type SupabaseClientInstance = ReturnType<typeof createClient>;
+type RealtimeChannelInstance = ReturnType<SupabaseClientInstance["channel"]>;
 
 const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const ROOM_CODE_PATTERN = /^[A-Z0-9]{4,6}$/;
@@ -126,11 +138,13 @@ const SEMAFORO_MAX_WAIT_AFTER_GO_MS = 7500;
 const FRENO_PREP_MS = 750;
 const FRENO_TARGET_MIN_MS = 2500;
 const FRENO_TARGET_MAX_MS = 4500;
-const FRENO_VISIBLE_WINDOW_MS = 1000;
 const FRENO_GRACE_AFTER_TARGET_MS = 6500;
+const FRENO_BRAKE_LINE_PCT = 85;
+const FRENO_BLIND_START_PCT = 50;
 
 const MULTIPLAYER_FIRST_VALID_CLOSE_MS = 5000;
 const CLOSING_PHASE_DURATION_MS = 700;
+const RECONNECT_BACKOFF_MS = [1000, 2000, 4000, 8000, 10000] as const;
 
 const GAME_BAR_INFO: Record<
   MinigameKind,
@@ -142,7 +156,8 @@ const GAME_BAR_INFO: Record<
   },
   FRENO: {
     title: "Clavá el Freno",
-    helpLine: "Frená lo más cerca posible del tiempo objetivo.",
+    helpLine:
+      "Calculá el envión en la zona ciega y frená justo sobre la línea roja.",
   },
 };
 
@@ -228,6 +243,15 @@ function isRoomGameMode(value: unknown): value is RoomGameMode {
   return value === "SEMAFORO" || value === "FRENO" || value === "ALEATORIO";
 }
 
+function isRoundPhase(value: unknown): value is RoundPhase {
+  return (
+    value === "LOBBY" ||
+    value === "PLAYING" ||
+    value === "CLOSING" ||
+    value === "RESULTS"
+  );
+}
+
 function isRoomModePayload(value: unknown): value is RoomModePayload {
   if (!isRecord(value)) {
     return false;
@@ -290,8 +314,33 @@ function isRoundResultPayload(value: unknown): value is RoundResultPayload {
   );
 }
 
+function isRoomSyncRequestPayload(
+  value: unknown,
+): value is RoomSyncRequestPayload {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return typeof value.requestedBy === "string";
+}
+
+function isRoomSyncStatePayload(value: unknown): value is RoomSyncStatePayload {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const validRound =
+    value.activeRound === null || isRoundStartPayload(value.activeRound);
+  return (
+    typeof value.targetKey === "string" &&
+    isRoomGameMode(value.mode) &&
+    isRoundPhase(value.phase) &&
+    validRound &&
+    Array.isArray(value.results) &&
+    value.results.every(isRoundResultPayload)
+  );
+}
+
 function parsePresencePlayers(
-  state: Record<string, PresenceMeta[]>
+  state: Record<string, PresenceMeta[]>,
 ): RoomPlayer[] {
   const list: RoomPlayer[] = [];
 
@@ -316,7 +365,7 @@ function parsePresencePlayers(
   }
 
   return list.sort((a, b) =>
-    a.presenceKey < b.presenceKey ? -1 : a.presenceKey > b.presenceKey ? 1 : 0
+    a.presenceKey < b.presenceKey ? -1 : a.presenceKey > b.presenceKey ? 1 : 0,
   );
 }
 
@@ -334,6 +383,135 @@ function formatPlayerLabel(player: {
   return player.isGuest ? player.displayName : `@${player.displayName}`;
 }
 
+function computeFrenoPositionPct(elapsedMs: number, targetMs: number): number {
+  if (targetMs <= 0) {
+    return 0;
+  }
+  const pct = (elapsedMs / targetMs) * FRENO_BRAKE_LINE_PCT;
+  return Math.min(100, Math.max(0, pct));
+}
+
+function formatFrenoFeedback(signedDiffMs: number): {
+  text: string;
+  tone: "live" | "accent" | "danger";
+} {
+  const absMs = Math.abs(signedDiffMs);
+  if (absMs <= 10) {
+    return {
+      text: `¡Clavado! (±${absMs} ms)`,
+      tone: "live",
+    };
+  }
+  if (signedDiffMs < 0) {
+    return {
+      text: `Te quedaste corto (-${absMs} ms)`,
+      tone: "accent",
+    };
+  }
+  return {
+    text: `Te pasaste (+${absMs} ms)`,
+    tone: "danger",
+  };
+}
+
+function FrenoTrack({
+  stage,
+  progressPct,
+  signedDiffMs,
+}: {
+  stage: FrenoStage;
+  progressPct: number;
+  signedDiffMs: number | null;
+}) {
+  const clampedPct = Math.min(100, Math.max(0, progressPct));
+  const showMarker =
+    stage === "prep" || stage === "running_visible" || stage === "done";
+  const isDone = stage === "done";
+  const isNailed =
+    isDone && signedDiffMs !== null && Math.abs(signedDiffMs) <= 10;
+
+  const spanLeftPct = Math.min(clampedPct, FRENO_BRAKE_LINE_PCT);
+  const spanWidthPct = Math.abs(clampedPct - FRENO_BRAKE_LINE_PCT);
+
+  return (
+    <div className="min-w-0 space-y-2">
+      <div className="relative h-5 text-[10px] font-mono font-bold tracking-wider">
+        <span className="absolute left-0 bottom-0 text-muted">LARGADA</span>
+        <span
+          className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-danger"
+          style={{ left: `${FRENO_BRAKE_LINE_PCT}%` }}
+        >
+          FRENADO
+        </span>
+      </div>
+
+      <div className="relative h-14 w-full overflow-hidden rounded-lg border border-line bg-bg sm:h-16">
+        {/* Tramo visible 0% a 50% */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 bg-surface/60"
+          style={{ width: `${FRENO_BLIND_START_PCT}%` }}
+        />
+
+        {/* Zona ciega 50% a 100% */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-y-0 right-0 flex items-center justify-center border-l border-dashed border-line bg-surface-2/70"
+          style={{ left: `${FRENO_BLIND_START_PCT}%` }}
+        >
+          {stage !== "done" && (
+            <span className="pr-8 font-mono text-[10px] uppercase tracking-widest text-muted/80">
+              Zona ciega
+            </span>
+          )}
+        </div>
+
+        {/* Rango de desvío al frenar */}
+        {isDone && spanWidthPct > 0.25 && (
+          <div
+            aria-hidden="true"
+            className={`absolute inset-y-0 ${
+              isNailed ? "bg-live/25" : "bg-accent/25"
+            }`}
+            style={{
+              left: `${spanLeftPct}%`,
+              width: `${spanWidthPct}%`,
+            }}
+          />
+        )}
+
+        {/* Línea roja de FRENADO al 85% */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-danger shadow-[0_0_12px_var(--danger)]"
+          style={{ left: `${FRENO_BRAKE_LINE_PCT}%` }}
+        />
+
+        {/* Marcador móvil (oculto en zona ciega, revelado al frenar) */}
+        {showMarker && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-y-1.5 -translate-x-1/2"
+            style={{ left: `${clampedPct}%` }}
+          >
+            <div
+              className={`flex h-full w-3 flex-col items-center justify-center rounded-sm shadow-sm ${
+                isDone
+                  ? isNailed
+                    ? "bg-live"
+                    : "bg-accent"
+                  : "bg-fg"
+              }`}
+            >
+              <span className="h-3 w-0.5 rounded-full bg-on-accent/80" />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function RoomModeSelector({
   roomMode,
   compact = false,
@@ -345,11 +523,15 @@ function RoomModeSelector({
   ariaLabel: string;
   onSelect: (
     event: React.MouseEvent<HTMLButtonElement>,
-    mode: RoomGameMode
+    mode: RoomGameMode,
   ) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label={ariaLabel}>
+    <div
+      className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:gap-2"
+      role="group"
+      aria-label={ariaLabel}
+    >
       {ROOM_MODE_OPTIONS.map((option) => {
         const selected = roomMode === option.mode;
         return (
@@ -359,12 +541,12 @@ function RoomModeSelector({
             aria-pressed={selected}
             onKeyDown={preventSpaceOnButton}
             onClick={(event) => onSelect(event, option.mode)}
-            className={`inline-flex min-h-[40px] cursor-pointer items-center whitespace-nowrap rounded-lg border font-mono text-xs font-semibold transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:rounded-xl ${
-              compact ? "px-2.5 py-1.5 sm:px-3" : "px-3 py-1.5 sm:px-3.5 sm:py-2"
+            className={`inline-flex min-h-[40px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full text-xs font-semibold transition-[transform,opacity,color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 ${
+              compact ? "px-3 py-1.5" : "px-3.5 py-1.5"
             } ${
               selected
-                ? "border-accent bg-accent-soft text-fg"
-                : "border-line bg-surface-2 text-muted hover:bg-surface hover:text-fg"
+                ? "bg-accent text-on-accent"
+                : "bg-surface-2 text-muted hover:text-fg"
             }`}
           >
             {option.label}
@@ -377,7 +559,7 @@ function RoomModeSelector({
 
 function compareRoundResultsForTable(
   a: RoundResultPayload,
-  b: RoundResultPayload
+  b: RoundResultPayload,
 ): number {
   const rankOf = (entry: RoundResultPayload): number => {
     if (entry.status === "finished" && entry.scoreMs !== null) {
@@ -408,44 +590,25 @@ export function PlayRoom({
 }: PlayRoomProps) {
   const router = useRouter();
   const roomCode = initialRoomCode;
-  const loggedUsername = currentUser?.username ?? null;
-  const isAuthenticated = loggedUsername !== null;
+  const isAuthenticated = currentUser !== null;
 
   const clientGuestAlias = useSyncExternalStore(
     subscribeNoop,
     getOrCreateGuestKey,
-    () => null
+    () => null,
   );
 
-  const identity = useMemo(() => {
-    if (loggedUsername) {
-      return {
-        presenceKey: loggedUsername,
-        displayName: loggedUsername,
-        isGuest: false,
-      };
-    }
-    if (!clientGuestAlias) {
-      return null;
-    }
-    return {
-      presenceKey: clientGuestAlias,
-      displayName: clientGuestAlias,
-      isGuest: true,
-    };
-  }, [clientGuestAlias, loggedUsername]);
-
-  const presenceKey = identity?.presenceKey ?? null;
-  const displayName = identity?.displayName ?? null;
-  const isGuest = identity?.isGuest ?? true;
+  const playerId = currentUser?.id ?? clientGuestAlias ?? null;
+  const displayName = currentUser?.username ?? clientGuestAlias ?? null;
+  const isGuest = !currentUser;
 
   const [joinInput, setJoinInput] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const [connectionState, setConnectionState] = useState<
-    "connecting" | "connected" | "error"
-  >("connecting");
+  const [connectionState, setConnectionState] =
+    useState<ConnectionState>("connecting");
+  const [reconnectEpoch, setReconnectEpoch] = useState(0);
   const [players, setPlayers] = useState<RoomPlayer[]>([]);
   const [roomMode, setRoomMode] = useState<RoomGameMode>("SEMAFORO");
 
@@ -456,17 +619,29 @@ export function PlayRoom({
     useState<SemaforoStage>("sequence");
   const [frenoStage, setFrenoStage] = useState<FrenoStage>("prep");
   const [frenoClockMs, setFrenoClockMs] = useState(0);
+  const [frenoProgressPct, setFrenoProgressPct] = useState(0);
+  const [frenoSignedDiffMs, setFrenoSignedDiffMs] = useState<number | null>(
+    null,
+  );
 
   const [roundResults, setRoundResults] = useState<RoundResultPayload[]>([]);
   const [roundSummary, setRoundSummary] = useState<RoundSummary | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({ state: "idle" });
 
+  const supabaseRef = useRef<SupabaseClientInstance | null>(null);
   const channelRef = useRef<RealtimeChannelInstance | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef(0);
+
   const roundTimeoutsRef = useRef<Set<number>>(new Set());
   const closingTimeoutRef = useRef<number | null>(null);
   const copyTimeoutRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
 
+  const displayNameRef = useRef<string | null>(displayName);
+  const isGuestRef = useRef<boolean>(isGuest);
+  const localReadyRef = useRef(false);
+  const connectionStateRef = useRef<ConnectionState>("connecting");
   const roundPhaseRef = useRef<RoundPhase>("LOBBY");
   const roomModeRef = useRef<RoomGameMode>("SEMAFORO");
   const activeRoundRef = useRef<ActiveRound | null>(null);
@@ -496,6 +671,11 @@ export function PlayRoom({
   const roundBaselineBest24hRef = useRef<number | null>(null);
 
   useEffect(() => {
+    displayNameRef.current = displayName;
+    isGuestRef.current = isGuest;
+  }, [displayName, isGuest]);
+
+  useEffect(() => {
     const next = initialPersonalBest24h;
     const prevSemaforo = localBest24hRef.current.SEMAFORO;
     if (
@@ -509,6 +689,11 @@ export function PlayRoom({
       localBest24hRef.current.FRENO = next.FRENO;
     }
   }, [initialPersonalBest24h]);
+
+  const setConnectionStateSync = useCallback((next: ConnectionState) => {
+    connectionStateRef.current = next;
+    setConnectionState(next);
+  }, []);
 
   const setPhaseSync = useCallback((nextPhase: RoundPhase) => {
     roundPhaseRef.current = nextPhase;
@@ -549,37 +734,29 @@ export function PlayRoom({
       roundTimeoutsRef.current.add(id);
       return id;
     },
-    []
+    [],
   );
-
-  useEffect(() => {
-    return () => {
-      clearAllTimers();
-      if (copyTimeoutRef.current !== null) {
-        window.clearTimeout(copyTimeoutRef.current);
-        copyTimeoutRef.current = null;
-      }
-    };
-  }, [clearAllTimers]);
 
   const trackReadyState = useCallback(
     async (ready: boolean) => {
+      localReadyRef.current = ready;
       const channel = channelRef.current;
-      if (!channel || !presenceKey || !displayName) {
+      const currentName = displayNameRef.current;
+      if (!channel || !playerId || !currentName) {
         return;
       }
       try {
         await channel.track({
-          presenceKey,
-          displayName,
-          isGuest,
+          presenceKey: playerId,
+          displayName: currentName,
+          isGuest: isGuestRef.current,
           ready,
         });
       } catch (error) {
         console.error("[play] presence.track failed:", error);
       }
     },
-    [displayName, isGuest, presenceKey]
+    [playerId],
   );
 
   const persistScore = useCallback(
@@ -587,7 +764,7 @@ export function PlayRoom({
       roundId: string,
       game: MinigameKind,
       scoreMs: number,
-      wonRound: boolean
+      wonRound: boolean,
     ) => {
       if (!isAuthenticated) {
         setSaveStatus({
@@ -630,7 +807,7 @@ export function PlayRoom({
       });
       router.refresh();
     },
-    [isAuthenticated, router]
+    [isAuthenticated, router],
   );
 
   const finishClosingToResults = useCallback(
@@ -646,19 +823,19 @@ export function PlayRoom({
       closingTimeoutRef.current = null;
 
       const sortedResults = Array.from(resultsByKeyRef.current.values()).sort(
-        compareRoundResultsForTable
+        compareRoundResultsForTable,
       );
 
       const activeParticipants = sortedResults.filter(
         (entry) =>
-          entry.status === "finished" || entry.status === "false_start"
+          entry.status === "finished" || entry.status === "false_start",
       );
 
       const validEntries = sortedResults.filter(
         (entry): entry is RoundResultPayload & { scoreMs: number } =>
           entry.status === "finished" &&
           entry.scoreMs !== null &&
-          isValidScoreForGame(currentRound.game, entry.scoreMs)
+          isValidScoreForGame(currentRound.game, entry.scoreMs),
       );
 
       const bestValidScore = validEntries[0]?.scoreMs ?? null;
@@ -675,7 +852,7 @@ export function PlayRoom({
       if (bestValidScore !== null) {
         if (winnerKeys.length >= 2) {
           const nextDistinct = validEntries.find(
-            (entry) => entry.scoreMs > bestValidScore
+            (entry) => entry.scoreMs > bestValidScore,
           );
           if (nextDistinct) {
             marginVsSecondMs = nextDistinct.scoreMs - bestValidScore;
@@ -692,8 +869,8 @@ export function PlayRoom({
         }
       }
 
-      const localResult = presenceKey
-        ? (resultsByKeyRef.current.get(presenceKey) ?? null)
+      const localResult = playerId
+        ? (resultsByKeyRef.current.get(playerId) ?? null)
         : null;
 
       const isMultiplayerRound =
@@ -701,8 +878,8 @@ export function PlayRoom({
       const playedWithOthers = activeParticipants.length >= 2;
       const didLocalWin =
         playedWithOthers &&
-        presenceKey !== null &&
-        winnerKeys.includes(presenceKey);
+        playerId !== null &&
+        winnerKeys.includes(playerId);
 
       const localScoreMs = localResult?.scoreMs ?? null;
       const localScoreIsValid =
@@ -809,16 +986,10 @@ export function PlayRoom({
         roundId,
         currentRound.game,
         localResult.scoreMs,
-        didLocalWin
+        didLocalWin,
       );
     },
-    [
-      isAuthenticated,
-      persistScore,
-      presenceKey,
-      setPhaseSync,
-      trackReadyState,
-    ]
+    [isAuthenticated, persistScore, playerId, setPhaseSync, trackReadyState],
   );
 
   const beginClosingRound = useCallback(
@@ -842,7 +1013,7 @@ export function PlayRoom({
         finishClosingToResults(roundId);
       }, CLOSING_PHASE_DURATION_MS);
     },
-    [clearRoundTimers, finishClosingToResults, setPhaseSync]
+    [clearRoundTimers, finishClosingToResults, setPhaseSync],
   );
 
   const evaluateRoundCloseTriggers = useCallback(
@@ -860,17 +1031,17 @@ export function PlayRoom({
         resultsByKeyRef.current.size <= 1;
 
       if (isSoloRound) {
-        if (presenceKey && resultsByKeyRef.current.has(presenceKey)) {
+        if (playerId && resultsByKeyRef.current.has(playerId)) {
           beginClosingRound(roundId);
         }
         return;
       }
 
       const connectedKeys = new Set(
-        playersRef.current.map((player) => player.presenceKey)
+        playersRef.current.map((player) => player.presenceKey),
       );
       const pendingPlayerExists = currentRound.participantKeys.some(
-        (key) => !resultsByKeyRef.current.has(key) && connectedKeys.has(key)
+        (key) => !resultsByKeyRef.current.has(key) && connectedKeys.has(key),
       );
 
       if (!pendingPlayerExists) {
@@ -880,12 +1051,12 @@ export function PlayRoom({
 
       if (!firstValidTimerScheduledRef.current) {
         const hasAnyValidResult = Array.from(
-          resultsByKeyRef.current.values()
+          resultsByKeyRef.current.values(),
         ).some(
           (entry) =>
             entry.status === "finished" &&
             entry.scoreMs !== null &&
-            isValidScoreForGame(currentRound.game, entry.scoreMs)
+            isValidScoreForGame(currentRound.game, entry.scoreMs),
         );
 
         if (hasAnyValidResult) {
@@ -896,7 +1067,7 @@ export function PlayRoom({
         }
       }
     },
-    [beginClosingRound, presenceKey, scheduleRoundTimeout]
+    [beginClosingRound, playerId, scheduleRoundTimeout],
   );
 
   const broadcastLocalResult = useCallback(
@@ -915,12 +1086,13 @@ export function PlayRoom({
 
       evaluateRoundCloseTriggers(payload.roundId);
     },
-    [evaluateRoundCloseTriggers]
+    [evaluateRoundCloseTriggers],
   );
 
   const startLocalRound = useCallback(
-    (payload: RoundStartPayload) => {
-      if (!presenceKey) {
+    (payload: RoundStartPayload, forceSpectator = false) => {
+      const currentName = displayNameRef.current;
+      if (!playerId || !currentName) {
         return;
       }
       if (startedRoundIdsRef.current.has(payload.roundId)) {
@@ -933,9 +1105,11 @@ export function PlayRoom({
       startedRoundIdsRef.current.add(payload.roundId);
       clearAllTimers();
 
-      resultsByKeyRef.current = new Map();
+      if (!forceSpectator) {
+        resultsByKeyRef.current = new Map();
+        setRoundResults([]);
+      }
       firstValidTimerScheduledRef.current = false;
-      setRoundResults([]);
       setRoundSummary(null);
       setSaveStatus({ state: "idle" });
       lightsOutPerfRef.current = null;
@@ -946,7 +1120,8 @@ export function PlayRoom({
 
       roundBaselineBest24hRef.current = localBest24hRef.current[payload.game];
 
-      const joinedMidRound = !payload.participantKeys.includes(presenceKey);
+      const joinedMidRound =
+        forceSpectator || !payload.participantKeys.includes(playerId);
       localAttemptDoneRef.current = joinedMidRound;
 
       const nextRound: ActiveRound = {
@@ -1008,15 +1183,16 @@ export function PlayRoom({
           ) {
             return;
           }
-          if (!localAttemptDoneRef.current && displayName) {
+          const latestName = displayNameRef.current;
+          if (!localAttemptDoneRef.current && latestName) {
             localAttemptDoneRef.current = true;
             setSemaforoStage("timeout");
             semaforoStageRef.current = "timeout";
             broadcastLocalResult({
               roundId: payload.roundId,
-              presenceKey,
-              displayName,
-              isGuest,
+              presenceKey: playerId,
+              displayName: latestName,
+              isGuest: isGuestRef.current,
               game: "SEMAFORO",
               status: "timeout",
               scoreMs: null,
@@ -1030,6 +1206,8 @@ export function PlayRoom({
       }
 
       setFrenoClockMs(0);
+      setFrenoProgressPct(0);
+      setFrenoSignedDiffMs(null);
       setFrenoStage("prep");
       frenoStageRef.current = "prep";
 
@@ -1056,11 +1234,14 @@ export function PlayRoom({
             return;
           }
           const elapsed = performance.now() - startedAt;
-          if (elapsed < FRENO_VISIBLE_WINDOW_MS) {
+          const pct = computeFrenoPositionPct(elapsed, payload.targetMs);
+          if (pct < FRENO_BLIND_START_PCT) {
             setFrenoClockMs(Math.round(elapsed));
+            setFrenoProgressPct(pct);
             rafRef.current = window.requestAnimationFrame(tick);
           } else {
-            setFrenoClockMs(FRENO_VISIBLE_WINDOW_MS);
+            setFrenoClockMs(Math.round(elapsed));
+            setFrenoProgressPct(FRENO_BLIND_START_PCT);
             setFrenoStage("running_hidden");
             frenoStageRef.current = "running_hidden";
             rafRef.current = null;
@@ -1077,15 +1258,16 @@ export function PlayRoom({
         ) {
           return;
         }
-        if (!localAttemptDoneRef.current && displayName) {
+        const latestName = displayNameRef.current;
+        if (!localAttemptDoneRef.current && latestName) {
           localAttemptDoneRef.current = true;
           setFrenoStage("timeout");
           frenoStageRef.current = "timeout";
           broadcastLocalResult({
             roundId: payload.roundId,
-            presenceKey,
-            displayName,
-            isGuest,
+            presenceKey: playerId,
+            displayName: latestName,
+            isGuest: isGuestRef.current,
             game: "FRENO",
             status: "timeout",
             scoreMs: null,
@@ -1099,22 +1281,21 @@ export function PlayRoom({
       beginClosingRound,
       broadcastLocalResult,
       clearAllTimers,
-      displayName,
-      isGuest,
-      presenceKey,
+      playerId,
       scheduleRoundTimeout,
       setPhaseSync,
       trackReadyState,
-    ]
+    ],
   );
 
   const handlePlayerAction = useCallback(() => {
     const currentRound = activeRoundRef.current;
+    const currentName = displayNameRef.current;
     if (
       roundPhaseRef.current !== "PLAYING" ||
       !currentRound ||
-      !presenceKey ||
-      !displayName ||
+      !playerId ||
+      !currentName ||
       localAttemptDoneRef.current
     ) {
       return;
@@ -1129,9 +1310,9 @@ export function PlayRoom({
         semaforoStageRef.current = "false_start";
         broadcastLocalResult({
           roundId: currentRound.roundId,
-          presenceKey,
-          displayName,
-          isGuest,
+          presenceKey: playerId,
+          displayName: currentName,
+          isGuest: isGuestRef.current,
           game: "SEMAFORO",
           status: "false_start",
           scoreMs: null,
@@ -1146,9 +1327,9 @@ export function PlayRoom({
         semaforoStageRef.current = "false_start";
         broadcastLocalResult({
           roundId: currentRound.roundId,
-          presenceKey,
-          displayName,
-          isGuest,
+          presenceKey: playerId,
+          displayName: currentName,
+          isGuest: isGuestRef.current,
           game: "SEMAFORO",
           status: "false_start",
           scoreMs: null,
@@ -1161,9 +1342,9 @@ export function PlayRoom({
       semaforoStageRef.current = "done";
       broadcastLocalResult({
         roundId: currentRound.roundId,
-        presenceKey,
-        displayName,
-        isGuest,
+        presenceKey: playerId,
+        displayName: currentName,
+        isGuest: isGuestRef.current,
         game: "SEMAFORO",
         status: "finished",
         scoreMs: reactionMs,
@@ -1184,22 +1365,27 @@ export function PlayRoom({
     }
 
     const elapsedMs = Math.round(performance.now() - frenoStartedAt);
-    const diffMs = Math.abs(elapsedMs - currentRound.targetMs);
+    const signedDiffMs = elapsedMs - currentRound.targetMs;
+    const diffMs = Math.abs(signedDiffMs);
+    const stoppedPct = computeFrenoPositionPct(elapsedMs, currentRound.targetMs);
+
     setFrenoClockMs(elapsedMs);
+    setFrenoProgressPct(stoppedPct);
+    setFrenoSignedDiffMs(signedDiffMs);
     setFrenoStage("done");
     frenoStageRef.current = "done";
 
     broadcastLocalResult({
       roundId: currentRound.roundId,
-      presenceKey,
-      displayName,
-      isGuest,
+      presenceKey: playerId,
+      displayName: currentName,
+      isGuest: isGuestRef.current,
       game: "FRENO",
       status: "finished",
       scoreMs: diffMs,
       rawElapsedMs: elapsedMs,
     });
-  }, [broadcastLocalResult, displayName, isGuest, presenceKey]);
+  }, [broadcastLocalResult, playerId]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1230,43 +1416,117 @@ export function PlayRoom({
 
   const startLocalRoundRef = useRef(startLocalRound);
   const evaluateRoundCloseTriggersRef = useRef(evaluateRoundCloseTriggers);
+  const setRoomModeSyncRef = useRef(setRoomModeSync);
+  const setPhaseSyncRef = useRef(setPhaseSync);
+  const setConnectionStateSyncRef = useRef(setConnectionStateSync);
+  const clearAllTimersRef = useRef(clearAllTimers);
 
   useEffect(() => {
     startLocalRoundRef.current = startLocalRound;
     evaluateRoundCloseTriggersRef.current = evaluateRoundCloseTriggers;
-  }, [evaluateRoundCloseTriggers, startLocalRound]);
+    setRoomModeSyncRef.current = setRoomModeSync;
+    setPhaseSyncRef.current = setPhaseSync;
+    setConnectionStateSyncRef.current = setConnectionStateSync;
+    clearAllTimersRef.current = clearAllTimers;
+  }, [
+    clearAllTimers,
+    evaluateRoundCloseTriggers,
+    setConnectionStateSync,
+    setPhaseSync,
+    setRoomModeSync,
+    startLocalRound,
+  ]);
 
   useEffect(() => {
-    if (!presenceKey || !displayName) {
+    return () => {
+      clearAllTimersRef.current();
+      if (copyTimeoutRef.current !== null) {
+        window.clearTimeout(copyTimeoutRef.current);
+        copyTimeoutRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleManualReconnect = useCallback(() => {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    reconnectAttemptRef.current = 0;
+    setConnectionStateSyncRef.current("connecting");
+    setReconnectEpoch((prev) => prev + 1);
+  }, []);
+
+  // El canal Realtime depende SOLO de roomCode, playerId y reconnectEpoch.
+  useEffect(() => {
+    if (!playerId) {
       return;
     }
 
     let disposed = false;
-    const supabase = createClient();
+    if (!supabaseRef.current) {
+      supabaseRef.current = createClient();
+    }
+    const supabase = supabaseRef.current;
 
-    clearAllTimers();
-    roundPhaseRef.current = "LOBBY";
-    roomModeRef.current = "SEMAFORO";
-    activeRoundRef.current = null;
-    knownPeerKeysRef.current = new Set();
-    resultsByKeyRef.current = new Map();
-    startedRoundIdsRef.current = new Set();
-    closingRoundIdsRef.current = new Set();
-    firstValidTimerScheduledRef.current = false;
-    modeChangedInResultsRef.current = false;
-    pinnedReplayGameRef.current = null;
-    localAttemptDoneRef.current = false;
-    lightsOutPerfRef.current = null;
-    frenoStartPerfRef.current = null;
-    autoStartLockedRef.current = false;
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
 
     const channel = supabase.channel(`play:${roomCode}`, {
       config: {
         broadcast: { self: true },
-        presence: { key: presenceKey },
+        presence: { key: playerId },
       },
     });
     channelRef.current = channel;
+
+    const trackCurrentMeta = async () => {
+      const currentName = displayNameRef.current ?? playerId;
+      try {
+        await channel.track({
+          presenceKey: playerId,
+          displayName: currentName,
+          isGuest: isGuestRef.current,
+          ready: localReadyRef.current,
+        });
+      } catch (error) {
+        console.error("[play] presence.track failed:", error);
+      }
+    };
+
+    const requestRoomSync = () => {
+      void channel.send({
+        type: "broadcast",
+        event: "room:sync_request",
+        payload: {
+          requestedBy: playerId,
+        } satisfies RoomSyncRequestPayload,
+      });
+    };
+
+    const scheduleReconnect = () => {
+      if (disposed || reconnectTimerRef.current !== null) {
+        return;
+      }
+      const attempt = reconnectAttemptRef.current;
+      if (attempt >= RECONNECT_BACKOFF_MS.length) {
+        setConnectionStateSyncRef.current("error");
+        return;
+      }
+      const delay = RECONNECT_BACKOFF_MS[attempt] ?? 10000;
+      reconnectAttemptRef.current = attempt + 1;
+      setConnectionStateSyncRef.current("reconnecting");
+      reconnectTimerRef.current = window.setTimeout(() => {
+        reconnectTimerRef.current = null;
+        if (disposed) {
+          return;
+        }
+        setConnectionStateSyncRef.current("connecting");
+        setReconnectEpoch((prev) => prev + 1);
+      }, delay);
+    };
 
     const syncPlayers = () => {
       if (disposed) {
@@ -1277,11 +1537,10 @@ export function PlayRoom({
       const prevKeys = knownPeerKeysRef.current;
       const joinedOther = parsed.some(
         (player) =>
-          player.presenceKey !== presenceKey &&
-          !prevKeys.has(player.presenceKey)
+          player.presenceKey !== playerId && !prevKeys.has(player.presenceKey),
       );
       knownPeerKeysRef.current = new Set(
-        parsed.map((player) => player.presenceKey)
+        parsed.map((player) => player.presenceKey),
       );
 
       playersRef.current = parsed;
@@ -1289,7 +1548,7 @@ export function PlayRoom({
 
       if (
         joinedOther &&
-        parsed[0]?.presenceKey === presenceKey &&
+        parsed[0]?.presenceKey === playerId &&
         roomModeRef.current !== "SEMAFORO"
       ) {
         void channel.send({
@@ -1297,8 +1556,8 @@ export function PlayRoom({
           event: "room:mode",
           payload: {
             mode: roomModeRef.current,
-            updatedBy: presenceKey,
-          },
+            updatedBy: playerId,
+          } satisfies RoomModePayload,
         });
       }
 
@@ -1307,6 +1566,37 @@ export function PlayRoom({
         evaluateRoundCloseTriggersRef.current(running.roundId);
       }
     };
+
+    const handleResumeRecovery = () => {
+      if (disposed) {
+        return;
+      }
+      if (connectionStateRef.current === "connected") {
+        void trackCurrentMeta();
+        requestRoomSync();
+        return;
+      }
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      reconnectAttemptRef.current = 0;
+      setConnectionStateSyncRef.current("connecting");
+      setReconnectEpoch((prev) => prev + 1);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        handleResumeRecovery();
+      }
+    };
+
+    const handleOnline = () => {
+      handleResumeRecovery();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("online", handleOnline);
 
     channel
       .on("presence", { event: "sync" }, syncPlayers)
@@ -1320,20 +1610,17 @@ export function PlayRoom({
         if (roundPhaseRef.current === "RESULTS") {
           modeChangedInResultsRef.current = true;
         }
-        setRoomModeSync(message.payload.mode);
+        setRoomModeSyncRef.current(message.payload.mode);
       })
       .on<RoundStartPayload>(
         "broadcast",
         { event: "round:start" },
         (message) => {
-          if (disposed) {
-            return;
-          }
-          if (!isRoundStartPayload(message.payload)) {
+          if (disposed || !isRoundStartPayload(message.payload)) {
             return;
           }
           startLocalRoundRef.current(message.payload);
-        }
+        },
       )
       .on<RoundResultPayload>(
         "broadcast",
@@ -1357,35 +1644,124 @@ export function PlayRoom({
           resultsByKeyRef.current.set(payload.presenceKey, payload);
           setRoundResults(Array.from(resultsByKeyRef.current.values()));
           evaluateRoundCloseTriggersRef.current(payload.roundId);
-        }
+        },
+      )
+      .on<RoomSyncRequestPayload>(
+        "broadcast",
+        { event: "room:sync_request" },
+        (message) => {
+          if (disposed || !isRoomSyncRequestPayload(message.payload)) {
+            return;
+          }
+          const requestedBy = message.payload.requestedBy;
+          if (requestedBy === playerId) {
+            return;
+          }
+          const hostKey = playersRef.current[0]?.presenceKey;
+          if (hostKey !== playerId) {
+            return;
+          }
+          const currentRound = activeRoundRef.current;
+          const payload: RoomSyncStatePayload = {
+            targetKey: requestedBy,
+            mode: roomModeRef.current,
+            phase: roundPhaseRef.current,
+            activeRound: currentRound
+              ? {
+                  roundId: currentRound.roundId,
+                  game: currentRound.game,
+                  lightsDelayMs: currentRound.lightsDelayMs,
+                  targetMs: currentRound.targetMs,
+                  startedBy: currentRound.startedBy,
+                  participantKeys: currentRound.participantKeys,
+                }
+              : null,
+            results: Array.from(resultsByKeyRef.current.values()),
+          };
+          void channel.send({
+            type: "broadcast",
+            event: "room:sync_state",
+            payload,
+          });
+        },
+      )
+      .on<RoomSyncStatePayload>(
+        "broadcast",
+        { event: "room:sync_state" },
+        (message) => {
+          if (disposed || !isRoomSyncStatePayload(message.payload)) {
+            return;
+          }
+          const payload = message.payload;
+          if (payload.targetKey !== playerId) {
+            return;
+          }
+
+          if (roomModeRef.current !== payload.mode) {
+            setRoomModeSyncRef.current(payload.mode);
+          }
+
+          if (payload.phase === "PLAYING" && payload.activeRound) {
+            for (const entry of payload.results) {
+              resultsByKeyRef.current.set(entry.presenceKey, entry);
+            }
+            setRoundResults(Array.from(resultsByKeyRef.current.values()));
+
+            const currentId = activeRoundRef.current?.roundId;
+            if (currentId !== payload.activeRound.roundId) {
+              startLocalRoundRef.current(payload.activeRound, true);
+            } else {
+              evaluateRoundCloseTriggersRef.current(
+                payload.activeRound.roundId,
+              );
+            }
+          } else if (
+            payload.phase === "LOBBY" &&
+            roundPhaseRef.current === "PLAYING" &&
+            activeRoundRef.current?.joinedMidRound
+          ) {
+            clearAllTimersRef.current();
+            activeRoundRef.current = null;
+            setActiveRound(null);
+            setPhaseSyncRef.current("LOBBY");
+          }
+        },
       )
       .subscribe(async (status) => {
         if (disposed) {
           return;
         }
         if (status === "SUBSCRIBED") {
-          setConnectionState("connected");
-          await channel.track({
-            presenceKey,
-            displayName,
-            isGuest,
-            ready: false,
-          });
+          reconnectAttemptRef.current = 0;
+          if (reconnectTimerRef.current !== null) {
+            window.clearTimeout(reconnectTimerRef.current);
+            reconnectTimerRef.current = null;
+          }
+          setConnectionStateSyncRef.current("connected");
+          await trackCurrentMeta();
           syncPlayers();
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          setConnectionState("error");
+          requestRoomSync();
+        } else if (
+          status === "CHANNEL_ERROR" ||
+          status === "TIMED_OUT" ||
+          status === "CLOSED"
+        ) {
+          scheduleReconnect();
         }
       });
 
     return () => {
       disposed = true;
-      clearAllTimers();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("online", handleOnline);
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
       channelRef.current = null;
-      playersRef.current = [];
-      knownPeerKeysRef.current = new Set();
       void supabase.removeChannel(channel);
     };
-  }, [clearAllTimers, displayName, isGuest, presenceKey, roomCode, setRoomModeSync]);
+  }, [playerId, reconnectEpoch, roomCode]);
 
   const emitRoundStart = useCallback(
     async (options?: {
@@ -1394,7 +1770,7 @@ export function PlayRoom({
       usePinnedReplay?: boolean;
     }) => {
       const channel = channelRef.current;
-      if (!channel || !presenceKey || connectionState !== "connected") {
+      if (!channel || !playerId || connectionState !== "connected") {
         return;
       }
 
@@ -1410,13 +1786,15 @@ export function PlayRoom({
         ? pinnedReplayGameRef.current
         : null;
       const chosenGame: MinigameKind =
-        options?.forcedGame ?? pinned ?? resolveGameFromMode(roomModeRef.current);
+        options?.forcedGame ??
+        pinned ??
+        resolveGameFromMode(roomModeRef.current);
 
       const currentPlayers = playersRef.current;
       const participantKeys =
         currentPlayers.length > 0
           ? currentPlayers.map((player) => player.presenceKey)
-          : [presenceKey];
+          : [playerId];
 
       const roundId = createRoundId();
       const payload: RoundStartPayload = {
@@ -1424,10 +1802,10 @@ export function PlayRoom({
         game: chosenGame,
         lightsDelayMs: randomIntInclusive(
           SEMAFORO_HOLD_MIN_MS,
-          SEMAFORO_HOLD_MAX_MS
+          SEMAFORO_HOLD_MAX_MS,
         ),
         targetMs: randomIntInclusive(FRENO_TARGET_MIN_MS, FRENO_TARGET_MAX_MS),
-        startedBy: presenceKey,
+        startedBy: playerId,
         participantKeys,
       };
 
@@ -1439,14 +1817,14 @@ export function PlayRoom({
         payload,
       });
     },
-    [connectionState, presenceKey, trackReadyState]
+    [connectionState, playerId, trackReadyState],
   );
 
   useEffect(() => {
     if (
       roundPhase !== "LOBBY" ||
       connectionState !== "connected" ||
-      !presenceKey ||
+      !playerId ||
       players.length < 2
     ) {
       autoStartLockedRef.current = false;
@@ -1460,7 +1838,7 @@ export function PlayRoom({
     }
 
     const hostKey = players[0]?.presenceKey;
-    if (hostKey !== presenceKey) {
+    if (hostKey !== playerId) {
       return;
     }
 
@@ -1470,16 +1848,16 @@ export function PlayRoom({
     autoStartLockedRef.current = true;
 
     void emitRoundStart({ usePinnedReplay: true });
-  }, [connectionState, emitRoundStart, players, presenceKey, roundPhase]);
+  }, [connectionState, emitRoundStart, playerId, players, roundPhase]);
 
-  const myPlayer = presenceKey
-    ? (players.find((player) => player.presenceKey === presenceKey) ?? null)
+  const myPlayer = playerId
+    ? (players.find((player) => player.presenceKey === playerId) ?? null)
     : null;
   const myReady = myPlayer?.ready ?? false;
   const isMultiplayer = players.length >= 2;
   const readyCount = players.filter((player) => player.ready).length;
-  const localRoundResult = presenceKey
-    ? (roundResults.find((entry) => entry.presenceKey === presenceKey) ?? null)
+  const localRoundResult = playerId
+    ? (roundResults.find((entry) => entry.presenceKey === playerId) ?? null)
     : null;
 
   const handleToggleReady = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -1492,7 +1870,7 @@ export function PlayRoom({
 
   const handleSelectRoomMode = (
     event: React.MouseEvent<HTMLButtonElement>,
-    nextMode: RoomGameMode
+    nextMode: RoomGameMode,
   ) => {
     event.currentTarget.blur();
     pinnedReplayGameRef.current = null;
@@ -1502,14 +1880,14 @@ export function PlayRoom({
     setRoomModeSync(nextMode);
 
     const channel = channelRef.current;
-    if (channel && presenceKey && connectionState === "connected") {
+    if (channel && playerId && connectionState === "connected") {
       void channel.send({
         type: "broadcast",
         event: "room:mode",
         payload: {
           mode: nextMode,
-          updatedBy: presenceKey,
-        },
+          updatedBy: playerId,
+        } satisfies RoomModePayload,
       });
     }
   };
@@ -1525,7 +1903,7 @@ export function PlayRoom({
   };
 
   const handlePlayAnotherRound = (
-    event: React.MouseEvent<HTMLButtonElement>
+    event: React.MouseEvent<HTMLButtonElement>,
   ) => {
     event.currentTarget.blur();
     const keepLastGame = !modeChangedInResultsRef.current;
@@ -1583,7 +1961,7 @@ export function PlayRoom({
   const summaryWinners =
     roundSummary && roundSummary.bestValidScore !== null
       ? roundSummary.results.filter((entry) =>
-          roundSummary.winnerKeys.includes(entry.presenceKey)
+          roundSummary.winnerKeys.includes(entry.presenceKey),
         )
       : [];
 
@@ -1594,19 +1972,40 @@ export function PlayRoom({
         ? (roundSummary?.game ?? null)
         : null;
 
+  const frenoFeedback =
+    frenoSignedDiffMs !== null ? formatFrenoFeedback(frenoSignedDiffMs) : null;
+
+  const summaryFrenoFeedback =
+    roundSummary?.game === "FRENO" &&
+    roundSummary.localStatus === "finished" &&
+    roundSummary.localRawElapsedMs !== null
+      ? formatFrenoFeedback(
+          roundSummary.localRawElapsedMs - roundSummary.targetMs,
+        )
+      : null;
+
+  const statusLabel =
+    connectionState === "connected"
+      ? "En línea"
+      : connectionState === "reconnecting"
+        ? "Reconectando..."
+        : connectionState === "error"
+          ? "Sin conexión"
+          : "Conectando...";
+
   return (
-    <div className="min-w-0 space-y-4">
-      {/* Franja compacta de sala */}
-      <section className="animate-enter min-w-0 rounded-xl border border-line bg-surface px-3.5 py-2.5 shadow-glow sm:rounded-2xl sm:px-4 sm:py-3">
+    <div className="min-w-0 space-y-5">
+      {/* Franja plana de sala */}
+      <section className="animate-enter min-w-0 border-b border-line pb-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="font-mono text-xs font-semibold uppercase tracking-wider text-muted">
               Sala
             </span>
-            <span className="rounded-lg border border-line bg-surface-2 px-2.5 py-0.5 font-mono text-sm font-bold tracking-widest text-fg">
+            <span className="font-mono text-sm font-bold tracking-widest text-fg">
               {roomCode}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] text-muted">
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted">
               <span
                 className={`h-2 w-2 rounded-full ${
                   connectionState === "connected"
@@ -1616,26 +2015,32 @@ export function PlayRoom({
                       : "bg-accent"
                 }`}
               />
-              {connectionState === "connected"
-                ? "En línea"
-                : connectionState === "error"
-                  ? "Sin conexión"
-                  : "Conectando..."}
+              {statusLabel}
             </span>
+
+            {connectionState !== "connected" && (
+              <button
+                type="button"
+                onClick={handleManualReconnect}
+                className="inline-flex min-h-[36px] cursor-pointer items-center rounded-lg px-2 text-xs font-semibold text-accent transition-[color,background-color,transform] duration-150 hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
+              >
+                Reconectar
+              </button>
+            )}
           </div>
 
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleCopyRoomLink}
-              className="inline-flex min-h-[40px] cursor-pointer items-center whitespace-nowrap rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:rounded-xl sm:px-3"
+              className="inline-flex min-h-[40px] cursor-pointer items-center whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
             >
               {copiedLink ? "¡Link copiado!" : "Copiar link"}
             </button>
             <button
               type="button"
               onClick={handleNewRoom}
-              className="inline-flex min-h-[40px] cursor-pointer items-center whitespace-nowrap rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:rounded-xl sm:px-3"
+              className="inline-flex min-h-[40px] cursor-pointer items-center whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted transition-[transform,opacity,color,background-color] duration-150 hover:bg-surface-2 hover:text-fg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0"
             >
               Nueva sala
             </button>
@@ -1653,11 +2058,11 @@ export function PlayRoom({
                 maxLength={6}
                 placeholder="Sala"
                 aria-label="Código de sala"
-                className="min-h-[40px] w-20 rounded-lg border border-line bg-bg px-2.5 py-1.5 font-mono text-base uppercase text-fg placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:min-h-0 sm:rounded-xl sm:text-xs"
+                className="min-h-[40px] w-20 rounded-lg border border-line bg-bg px-2.5 py-1.5 font-mono text-base uppercase text-fg placeholder:text-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 sm:min-h-0 sm:text-xs"
               />
               <button
                 type="submit"
-                className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg bg-accent px-3 py-1.5 font-mono text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:min-w-0 sm:rounded-xl"
+                className="inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-lg bg-accent px-3 py-1.5 font-mono text-xs font-semibold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:min-w-0"
               >
                 Ir
               </button>
@@ -1670,7 +2075,7 @@ export function PlayRoom({
         )}
 
         {!isAuthenticated && (
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-xs">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
             <span className="min-w-0 break-words text-muted">
               Jugás como{" "}
               <span className="font-mono font-semibold text-fg">
@@ -1680,7 +2085,7 @@ export function PlayRoom({
             </span>
             <Link
               href="/login"
-              className="inline-flex min-h-[44px] items-center font-mono font-semibold text-accent underline underline-offset-2 transition-[opacity] duration-150 hover:opacity-85 sm:min-h-0"
+              className="inline-flex min-h-[40px] items-center font-semibold text-accent transition-[opacity] duration-150 hover:underline sm:min-h-0"
             >
               Iniciar sesión →
             </Link>
@@ -1688,11 +2093,11 @@ export function PlayRoom({
         )}
       </section>
 
-      {/* Grilla principal: área de juego + lista de jugadores */}
-      <div className="grid grid-cols-1 items-start gap-3.5 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <section className="min-w-0 rounded-xl border border-line bg-surface p-3.5 shadow-glow sm:rounded-2xl sm:p-5">
+      {/* Grilla principal: área de juego + lista plana de jugadores */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <section className="min-w-0">
           {activeBannerGame && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-2 px-4 py-2.5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
               <div>
                 <p className="text-sm font-bold text-fg">
                   {GAME_BAR_INFO[activeBannerGame].title}
@@ -1702,7 +2107,7 @@ export function PlayRoom({
                 </p>
               </div>
               {roundPhase === "PLAYING" && !activeRound?.joinedMidRound && (
-                <span className="rounded-lg border border-line bg-surface px-2.5 py-1 font-mono text-xs text-muted">
+                <span className="font-mono text-xs text-muted">
                   Clic o Espacio
                 </span>
               )}
@@ -1719,7 +2124,7 @@ export function PlayRoom({
           {roundPhase === "LOBBY" && (
             <div className="space-y-4">
               <div className="space-y-1">
-                <h2 className="text-lg font-bold tracking-tight text-fg">
+                <h2 className="text-base font-bold tracking-tight text-fg sm:text-lg">
                   Elegí el minijuego
                 </h2>
                 <p className="text-sm text-muted">
@@ -1735,7 +2140,7 @@ export function PlayRoom({
                 onSelect={handleSelectRoomMode}
               />
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 {isMultiplayer ? (
                   <>
                     <button
@@ -1743,7 +2148,7 @@ export function PlayRoom({
                       disabled={connectionState !== "connected"}
                       onKeyDown={preventSpaceOnButton}
                       onClick={handleToggleReady}
-                      className={`min-h-[44px] cursor-pointer rounded-xl px-5 py-2.5 text-sm font-bold transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 ${
+                      className={`min-h-[44px] cursor-pointer rounded-lg px-5 py-2.5 text-sm font-bold transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 ${
                         myReady
                           ? "border border-live bg-live/15 text-live hover:bg-live/20"
                           : "bg-accent text-on-accent hover:bg-accent/85"
@@ -1760,7 +2165,7 @@ export function PlayRoom({
                         pinnedReplayGameRef.current = null;
                         void emitRoundStart();
                       }}
-                      className="min-h-[44px] cursor-pointer rounded-xl border border-line bg-surface-2 px-4 py-2.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
+                      className="min-h-[44px] cursor-pointer rounded-lg border border-line px-4 py-2.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Largar igual
                     </button>
@@ -1775,7 +2180,7 @@ export function PlayRoom({
                       pinnedReplayGameRef.current = null;
                       void emitRoundStart();
                     }}
-                    className="min-h-[44px] w-full cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                    className="min-h-[44px] w-full cursor-pointer rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                   >
                     Arrancar ronda
                   </button>
@@ -1785,10 +2190,10 @@ export function PlayRoom({
           )}
 
           {roundPhase === "PLAYING" && activeRound && (
-            <div className="flex min-h-[200px] flex-col justify-center gap-4 sm:min-h-[240px] sm:gap-5">
+            <div className="flex min-h-[200px] flex-col justify-center gap-4 sm:min-h-[230px] sm:gap-5">
               {activeRound.joinedMidRound ? (
-                <div className="space-y-2 text-center">
-                  <span className="inline-block rounded-lg border border-accent/40 bg-accent-soft px-3 py-1 font-mono text-xs font-semibold text-fg">
+                <div className="space-y-2 py-6 text-center">
+                  <span className="inline-block font-mono text-xs font-semibold uppercase tracking-wider text-accent">
                     Ronda en curso
                   </span>
                   <p className="mx-auto max-w-md text-sm text-muted">
@@ -1799,15 +2204,15 @@ export function PlayRoom({
               ) : activeRound.game === "SEMAFORO" ? (
                 <>
                   <div
-                    className={`flex items-center justify-center gap-2 rounded-2xl border py-5 transition-[border-color,background-color] duration-150 sm:gap-5 sm:py-6 ${
+                    className={`flex items-center justify-center gap-2 rounded-xl border py-5 transition-[border-color,background-color] duration-150 sm:gap-5 sm:py-6 ${
                       semaforoStage === "go"
                         ? "animate-lights-go border-live bg-live/10"
-                        : "border-line bg-surface-2"
+                        : "border-line bg-surface/60"
                     }`}
                   >
                     {Array.from(
                       { length: SEMAFORO_LIGHTS_COUNT },
-                      (_, index) => index + 1
+                      (_, index) => index + 1,
                     ).map((lightNumber) => {
                       const isLit = lightNumber <= semaforoLightsLit;
                       return (
@@ -1836,14 +2241,14 @@ export function PlayRoom({
                       semaforoStage === "false_start" ||
                       semaforoStage === "timeout"
                     }
-                    className={`min-h-[64px] w-full cursor-pointer select-none rounded-2xl border px-5 py-5 text-center transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    className={`min-h-[64px] w-full cursor-pointer select-none rounded-xl border px-5 py-5 text-center transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       semaforoStage === "go"
                         ? "animate-lights-go border-live bg-live/20 text-live"
                         : semaforoStage === "false_start"
                           ? "cursor-default border-danger/60 bg-danger/15 text-danger"
                           : semaforoStage === "done"
                             ? "cursor-default border-accent bg-accent-soft text-fg"
-                            : "border-line bg-surface-2 text-fg hover:bg-bg"
+                            : "border-line bg-surface-2 text-fg hover:bg-surface"
                     }`}
                   >
                     {semaforoStage === "sequence" && (
@@ -1876,32 +2281,32 @@ export function PlayRoom({
                 </>
               ) : (
                 <>
-                  <div className="grid gap-3 rounded-2xl border border-line bg-surface-2 p-4 text-center sm:grid-cols-2 sm:p-5">
-                    <div>
-                      <p className="font-mono text-xs uppercase tracking-wider text-muted">
-                        Objetivo
-                      </p>
-                      <p className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-fg sm:text-3xl">
-                        {activeRound.targetMs} ms
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="font-mono text-xs uppercase tracking-wider text-muted">
-                        Cronómetro
-                      </p>
-                      <p className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-accent sm:text-3xl">
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                      <span className="text-muted">
+                        Meta de frenado:{" "}
+                        <span className="font-mono font-bold tabular-nums text-fg">
+                          {activeRound.targetMs} ms
+                        </span>
+                      </span>
+                      <span className="font-mono font-semibold tabular-nums text-fg">
                         {frenoStage === "prep"
                           ? "Listos..."
                           : frenoStage === "running_visible"
                             ? `${frenoClockMs} ms`
                             : frenoStage === "running_hidden"
-                              ? "OCULTO"
+                              ? "En zona ciega"
                               : frenoStage === "timeout"
                                 ? "Sin tiempo"
                                 : `${frenoClockMs} ms`}
-                      </p>
+                      </span>
                     </div>
+
+                    <FrenoTrack
+                      stage={frenoStage}
+                      progressPct={frenoProgressPct}
+                      signedDiffMs={frenoSignedDiffMs}
+                    />
                   </div>
 
                   <button
@@ -1917,29 +2322,29 @@ export function PlayRoom({
                       frenoStage === "done" ||
                       frenoStage === "timeout"
                     }
-                    className={`min-h-[64px] w-full cursor-pointer select-none rounded-2xl border px-5 py-5 text-center transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    className={`min-h-[64px] w-full cursor-pointer select-none rounded-xl border px-5 py-5 text-center transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       frenoStage === "running_hidden"
-                        ? "border-accent bg-accent-soft text-fg"
+                        ? "border-accent bg-accent text-on-accent"
                         : frenoStage === "done"
                           ? "cursor-default border-accent bg-accent-soft text-fg"
                           : frenoStage === "prep"
                             ? "cursor-wait border-line bg-surface-2 text-muted"
-                            : "border-line bg-surface-2 text-fg hover:bg-bg"
+                            : "border-line bg-surface-2 text-fg hover:bg-surface"
                     }`}
                   >
                     {frenoStage === "prep" && (
                       <span className="block text-sm font-bold sm:text-base">
-                        Preparate que arranca el cronómetro...
+                        Preparate que larga en la recta...
                       </span>
                     )}
                     {frenoStage === "running_visible" && (
                       <span className="block text-sm font-bold sm:text-base">
-                        Agarrá el ritmo, ¡al segundo 1 se tapa!
+                        Seguí el envión antes de entrar en la zona ciega...
                       </span>
                     )}
                     {frenoStage === "running_hidden" && (
-                      <span className="block text-base font-extrabold uppercase tracking-wide sm:text-lg">
-                        ¡A ojo! Frená en {activeRound.targetMs} ms
+                      <span className="block text-lg font-extrabold uppercase tracking-wide">
+                        ¡FRENÁ SOBRE LA LÍNEA!
                       </span>
                     )}
                     {frenoStage === "timeout" && (
@@ -1948,10 +2353,18 @@ export function PlayRoom({
                       </span>
                     )}
                     {frenoStage === "done" && (
-                      <span className="block font-mono text-base font-bold tabular-nums sm:text-lg">
-                        Diferencia: ±
-                        {Math.abs(frenoClockMs - activeRound.targetMs)} ms —
-                        Esperando al resto...
+                      <span
+                        className={`block font-mono text-base font-bold tabular-nums sm:text-lg ${
+                          frenoFeedback?.tone === "live"
+                            ? "text-live"
+                            : frenoFeedback?.tone === "danger"
+                              ? "text-danger"
+                              : "text-fg"
+                        }`}
+                      >
+                        {frenoFeedback?.text ??
+                          `Diferencia: ±${Math.abs(frenoClockMs - activeRound.targetMs)} ms`}
+                        {" — Esperando al resto..."}
                       </span>
                     )}
                   </button>
@@ -1976,20 +2389,34 @@ export function PlayRoom({
             <div className="animate-enter space-y-4">
               <div
                 key={roundSummary.roundId}
-                className="animate-result-reveal rounded-2xl border-2 border-accent bg-surface-2 p-4 shadow-glow sm:p-5"
+                className="animate-result-reveal space-y-4 border-l-2 border-accent pl-3.5 sm:pl-4"
               >
+                {roundSummary.game === "FRENO" &&
+                  roundSummary.localStatus === "finished" &&
+                  roundSummary.localRawElapsedMs !== null && (
+                    <FrenoTrack
+                      stage="done"
+                      progressPct={computeFrenoPositionPct(
+                        roundSummary.localRawElapsedMs,
+                        roundSummary.targetMs,
+                      )}
+                      signedDiffMs={
+                        roundSummary.localRawElapsedMs - roundSummary.targetMs
+                      }
+                    />
+                  )}
+
                 {roundSummary.isMultiplayerRound ? (
-                  <div className="space-y-4">
-                    {/* Titular ganador / empate y margen al 2° */}
+                  <div className="space-y-3">
                     <div className="space-y-1">
                       {summaryWinners.length === 0 ||
                       roundSummary.bestValidScore === null ? (
-                        <h2 className="text-xl font-extrabold text-fg">
+                        <h2 className="text-lg font-extrabold text-fg sm:text-xl">
                           Nadie clavó una marca válida esta ronda
                         </h2>
                       ) : summaryWinners.length >= 2 ? (
                         <>
-                          <h2 className="text-xl font-extrabold text-fg">
+                          <h2 className="text-lg font-extrabold text-fg sm:text-xl">
                             ¡Empate en la punta!{" "}
                             <span className="font-mono tabular-nums text-accent">
                               {roundSummary.game === "FRENO" ? "±" : ""}
@@ -2010,7 +2437,7 @@ export function PlayRoom({
                         </>
                       ) : (
                         <>
-                          <h2 className="text-xl font-extrabold text-fg">
+                          <h2 className="text-lg font-extrabold text-fg sm:text-xl">
                             Ganó {formatPlayerLabel(summaryWinners[0]!)}{" "}
                             <span className="font-mono tabular-nums text-live">
                               {roundSummary.game === "FRENO" ? "±" : ""}
@@ -2025,10 +2452,24 @@ export function PlayRoom({
                           </p>
                         </>
                       )}
+
+                      {summaryFrenoFeedback && (
+                        <p
+                          className={`font-mono text-xs font-semibold tabular-nums ${
+                            summaryFrenoFeedback.tone === "live"
+                              ? "text-live"
+                              : summaryFrenoFeedback.tone === "danger"
+                                ? "text-danger"
+                                : "text-accent"
+                          }`}
+                        >
+                          Tu frenada: {summaryFrenoFeedback.text}
+                        </p>
+                      )}
                     </div>
 
-                    {/* Tabla ordenada de la ronda (salidas en falso al final) */}
-                    <ul className="space-y-2">
+                    {/* Tabla plana ordenada (salidas en falso al final) */}
+                    <ul className="divide-y divide-line border-t border-b border-line">
                       {roundSummary.results.map((entry) => {
                         const isWinner =
                           roundSummary.winnerKeys.includes(entry.presenceKey) &&
@@ -2036,18 +2477,14 @@ export function PlayRoom({
                         return (
                           <li
                             key={entry.presenceKey}
-                            className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm ${
-                              isWinner
-                                ? "border-live/60 bg-surface"
-                                : "border-line bg-surface"
-                            }`}
+                            className="flex items-center justify-between gap-3 py-2 text-sm"
                           >
                             <div className="flex min-w-0 items-center gap-2">
                               <span className="truncate font-medium text-fg">
                                 {formatPlayerLabel(entry)}
                               </span>
                               {isWinner && (
-                                <span className="rounded bg-live/20 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-live">
+                                <span className="font-mono text-[10px] font-bold uppercase text-live">
                                   Ganador
                                 </span>
                               )}
@@ -2078,24 +2515,38 @@ export function PlayRoom({
                     </ul>
                   </div>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {roundSummary.localStatus === "finished" &&
                     roundSummary.localScoreMs !== null ? (
                       <>
                         <div>
-                          <p className="font-mono text-xs uppercase tracking-wider text-muted">
+                          <p className="text-xs font-medium text-muted">
                             Tu marca
                           </p>
-                          <p className="mt-1 font-mono text-3xl font-extrabold tabular-nums text-fg sm:text-4xl">
+                          <p className="mt-0.5 font-mono text-3xl font-extrabold tabular-nums text-fg sm:text-4xl">
                             {roundSummary.game === "FRENO" ? "±" : ""}
                             {roundSummary.localScoreMs} ms
                           </p>
                         </div>
 
+                        {summaryFrenoFeedback && (
+                          <p
+                            className={`font-mono text-sm font-bold tabular-nums ${
+                              summaryFrenoFeedback.tone === "live"
+                                ? "text-live"
+                                : summaryFrenoFeedback.tone === "danger"
+                                  ? "text-danger"
+                                  : "text-accent"
+                            }`}
+                          >
+                            {summaryFrenoFeedback.text}
+                          </p>
+                        )}
+
                         {roundSummary.game === "FRENO" && (
                           <p className="font-mono text-xs tabular-nums text-muted">
                             Frenaste en {roundSummary.localRawElapsedMs ?? 0} ms
-                            · Objetivo: {roundSummary.targetMs} ms
+                            · Línea roja: {roundSummary.targetMs} ms
                           </p>
                         )}
 
@@ -2148,7 +2599,7 @@ export function PlayRoom({
                   </div>
                 )}
 
-                <div className="mt-4 border-t border-line pt-3">
+                <div className="pt-1">
                   {saveStatus.state === "saving" && (
                     <p className="font-mono text-xs text-muted">
                       Guardando marca...
@@ -2185,7 +2636,7 @@ export function PlayRoom({
                   type="button"
                   onKeyDown={preventSpaceOnButton}
                   onClick={handlePlayAnotherRound}
-                  className="min-h-[44px] cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-sm font-bold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="min-h-[44px] cursor-pointer rounded-lg bg-accent px-5 py-2.5 text-sm font-bold text-on-accent transition-[transform,opacity,background-color] duration-150 hover:bg-accent/85 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   Otra ronda
                 </button>
@@ -2193,7 +2644,7 @@ export function PlayRoom({
                   type="button"
                   onKeyDown={preventSpaceOnButton}
                   onClick={handleReturnToLobby}
-                  className="min-h-[44px] cursor-pointer rounded-xl border border-line bg-surface-2 px-4 py-2.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,border-color,background-color] duration-150 hover:bg-bg active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="min-h-[44px] cursor-pointer rounded-lg border border-line px-4 py-2.5 font-mono text-xs font-semibold text-fg transition-[transform,opacity,background-color] duration-150 hover:bg-surface-2 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   Volver a la sala
                 </button>
@@ -2202,10 +2653,10 @@ export function PlayRoom({
           )}
         </section>
 
-        {/* Sidebar fija de 280px en desktop */}
-        <aside className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-glow">
-          <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
-            <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-fg">
+        {/* Lista plana de jugadores en sala */}
+        <aside className="min-w-0 border-t border-line pt-4 lg:border-t-0 lg:border-l lg:border-line lg:pl-5 lg:pt-0">
+          <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-fg">
               En la sala ({players.length})
             </h2>
             {isMultiplayer && roundPhase === "LOBBY" && (
@@ -2216,24 +2667,24 @@ export function PlayRoom({
           </div>
 
           {players.length === 0 ? (
-            <p className="mt-3 text-xs text-muted">
+            <p className="py-3 text-xs text-muted">
               Cargando jugadores conectados...
             </p>
           ) : (
-            <ul className="mt-3 space-y-2">
+            <ul className="divide-y divide-line">
               {players.map((player) => {
-                const isSelf = presenceKey === player.presenceKey;
+                const isSelf = playerId === player.presenceKey;
                 const liveResult =
                   roundPhase === "PLAYING" || roundPhase === "CLOSING"
                     ? roundResults.find(
-                        (result) => result.presenceKey === player.presenceKey
+                        (result) => result.presenceKey === player.presenceKey,
                       )
                     : null;
 
                 return (
                   <li
                     key={player.presenceKey}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2"
+                    className="flex items-center justify-between gap-2 py-2"
                   >
                     <p className="min-w-0 truncate text-sm font-medium text-fg">
                       {formatPlayerLabel(player)}
@@ -2260,10 +2711,8 @@ export function PlayRoom({
                       )
                     ) : (
                       <span
-                        className={`shrink-0 rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                          player.ready
-                            ? "bg-live/15 text-live"
-                            : "bg-surface text-muted"
+                        className={`shrink-0 font-mono text-[11px] font-semibold ${
+                          player.ready ? "text-live" : "text-muted"
                         }`}
                       >
                         {player.ready ? "Listo" : "Esperando"}

@@ -59,7 +59,7 @@ export async function NavAuth() {
   const nowMs = readServerNowMs();
 
   return (
-    <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-2">
+    <div className="flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-1.5">
       <NotificationBell
         initialNotifications={notificationsData.items}
         initialUnreadCount={notificationsData.unreadCount}
@@ -69,7 +69,7 @@ export async function NavAuth() {
 
       <Link
         href={`/u/${profile.username}`}
-        className="inline-flex min-h-[40px] max-w-[84px] min-w-0 items-center truncate px-1.5 text-xs font-medium text-fg transition-[transform,opacity,color] duration-150 hover:text-accent active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-0 sm:max-w-[160px]"
+        className="inline-flex min-h-[40px] max-w-[64px] min-w-0 items-center truncate px-1.5 text-xs font-medium text-fg transition-[transform,opacity,color] duration-150 hover:text-accent active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent min-[400px]:max-w-[92px] sm:min-h-0 sm:max-w-[160px]"
         title="Ver mi perfil público"
       >
         <span className="truncate">@{profile.username}</span>
