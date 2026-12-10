@@ -6,7 +6,7 @@ Full-stack community platform built for a simracing group—designed to keep cli
 > *Note: The live instance is actively used by a real friend group, so feed posts contain unfiltered user-generated community banter.*
 
 <!-- Replace with a clean screenshot or short GIF recorded from a clean feed state -->
-<!-- ![SimuHub Preview](./docs/preview.png) -->
+ ![SimuHub Preview](./docs/preview.png) -->
 
 ---
 
