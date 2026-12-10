@@ -1,4 +1,4 @@
-export type MinigameKind = "SEMAFORO" | "FRENO";
+export type MinigameKind = "SEMAFORO" | "FRENO" | "PIT_STOP";
 
 export type RoomGameMode = MinigameKind | "ALEATORIO";
 
@@ -37,4 +37,5 @@ export interface GameLeaderboardData {
 export interface MinigameLeaderboardsData {
   semaforo: GameLeaderboardData;
   freno: GameLeaderboardData;
+  pitStop: GameLeaderboardData;
 }

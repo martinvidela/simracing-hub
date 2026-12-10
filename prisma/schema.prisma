@@ -42,6 +42,7 @@ enum ReportVoteChoice {
 enum MinigameType {
   SEMAFORO
   FRENO
+  PIT_STOP
 }
 
 enum NotificationType {

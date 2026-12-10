@@ -28,7 +28,22 @@ const GAME_COPY: Record<
     subtitle: "Frená en la zona ciega lo más cerca de la línea.",
     metricLabel: "Menor desvío",
   },
+  PIT_STOP: {
+    title: "Pit Stop Express",
+    subtitle: "Cambiá las 4 ruedas en orden. Cada error suma 0.50 s.",
+    metricLabel: "Mejor tiempo",
+  },
 };
+
+function formatBest(game: GameLeaderboardData["game"], ms: number): string {
+  if (game === "PIT_STOP") {
+    return `${(ms / 1000).toFixed(3)}s`;
+  }
+  if (game === "FRENO") {
+    return `±${ms} ms`;
+  }
+  return `${ms} ms`;
+}
 
 function PilotCell({
   username,
@@ -98,8 +113,7 @@ function GameLeaderboardSection({
         {board.allTimeRecord ? (
           <div className="flex min-w-0 items-center gap-2">
             <span className="font-mono text-sm font-bold tabular-nums text-accent">
-              {board.game === "FRENO" ? "±" : ""}
-              {board.allTimeRecord.bestMs} ms
+              {formatBest(board.game, board.allTimeRecord.bestMs)}
             </span>
             <Link
               href={`/u/${encodeURIComponent(board.allTimeRecord.username)}`}
@@ -178,8 +192,7 @@ function GameLeaderboardSection({
                     rank={index + 1}
                   />
                   <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-fg">
-                    {board.game === "FRENO" ? "±" : ""}
-                    {entry.bestMs} ms
+                    {formatBest(board.game, entry.bestMs)}
                   </span>
                 </li>
               ))}
@@ -239,9 +252,10 @@ export function PlayLeaderboards({ data }: PlayLeaderboardsProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
         <GameLeaderboardSection board={data.semaforo} period={period} />
         <GameLeaderboardSection board={data.freno} period={period} />
+        <GameLeaderboardSection board={data.pitStop} period={period} />
       </div>
     </section>
   );

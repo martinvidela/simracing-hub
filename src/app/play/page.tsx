@@ -15,7 +15,7 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = {
   title: "Jugar",
   description:
-    "Salas en tiempo real de Largada de Semáforo y Clavá el Freno en SimuHub.",
+    "Salas en tiempo real de Largada de Semáforo, Clavá el Freno y Pit Stop Express en SimuHub.",
 };
 
 const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -71,7 +71,7 @@ async function PlayContent({
         }),
         getUserMinigameBest24h(user.id),
       ])
-    : [null, { SEMAFORO: null, FRENO: null }];
+    : [null, { SEMAFORO: null, FRENO: null, PIT_STOP: null }];
 
   const currentUser = profile
     ? {
@@ -124,8 +124,9 @@ export default function PlayPage({
           Jugá con amigos
         </h1>
         <p className="text-sm text-muted">
-          <span className="font-semibold text-fg">Largada de Semáforo</span> y{" "}
-          <span className="font-semibold text-fg">Clavá el Freno</span> en la
+          <span className="font-semibold text-fg">Largada de Semáforo</span>,{" "}
+          <span className="font-semibold text-fg">Clavá el Freno</span> y{" "}
+          <span className="font-semibold text-fg">Pit Stop Express</span> en la
           misma sala. Pasá el link o tirate unas rondas solo.
         </p>
       </header>

@@ -44,11 +44,14 @@ type PresenceMeta = {
 
 type RoomPlayer = PresenceMeta;
 
+type PitWheel = "DI" | "DD" | "TI" | "TD";
+
 type RoundStartPayload = {
   roundId: string;
   game: MinigameKind;
   lightsDelayMs: number;
   targetMs: number;
+  wheelSequence: PitWheel[];
   startedBy: string;
   participantKeys: string[];
 };
@@ -90,6 +93,8 @@ type FrenoStage =
   | "done"
   | "timeout";
 
+type PitStage = "prep" | "running" | "done" | "timeout";
+
 type SoloBestComparison =
   | { kind: "first"; previousBestMs: null }
   | { kind: "improved"; previousBestMs: number }
@@ -118,7 +123,7 @@ type RoundSummary = {
 type SaveStatus =
   | { state: "idle" }
   | { state: "saving" }
-  | { state: "saved"; wonRound: boolean; scoreMs: number }
+  | { state: "saved"; game: MinigameKind; wonRound: boolean; scoreMs: number }
   | { state: "skipped"; message: string }
   | { state: "error"; message: string };
 
@@ -142,6 +147,41 @@ const FRENO_GRACE_AFTER_TARGET_MS = 6500;
 const FRENO_BRAKE_LINE_PCT = 85;
 const FRENO_BLIND_START_PCT = 50;
 
+const PIT_PREP_MS = 1500;
+const PIT_PENALTY_MS = 500;
+const PIT_MAX_WAIT_MS = 30000;
+const PIT_WHEELS: readonly PitWheel[] = ["DI", "DD", "TI", "TD"];
+
+const PIT_WHEEL_META: Record<
+  PitWheel,
+  { name: string; key: string; position: string; keyCode: string }
+> = {
+  DI: {
+    name: "Delantera izquierda",
+    key: "Q",
+    keyCode: "KeyQ",
+    position: "left-0 top-[6%]",
+  },
+  DD: {
+    name: "Delantera derecha",
+    key: "E",
+    keyCode: "KeyE",
+    position: "right-0 top-[6%]",
+  },
+  TI: {
+    name: "Trasera izquierda",
+    key: "A",
+    keyCode: "KeyA",
+    position: "left-0 bottom-[6%]",
+  },
+  TD: {
+    name: "Trasera derecha",
+    key: "D",
+    keyCode: "KeyD",
+    position: "right-0 bottom-[6%]",
+  },
+};
+
 const MULTIPLAYER_FIRST_VALID_CLOSE_MS = 5000;
 const CLOSING_PHASE_DURATION_MS = 700;
 const RECONNECT_BACKOFF_MS = [1000, 2000, 4000, 8000, 10000] as const;
@@ -159,6 +199,10 @@ const GAME_BAR_INFO: Record<
     helpLine:
       "Calculá el envión en la zona ciega y frená justo sobre la línea roja.",
   },
+  PIT_STOP: {
+    title: "Pit Stop Express",
+    helpLine: "Tocá la rueda iluminada. Cada error suma 0.50 s.",
+  },
 };
 
 const ROOM_MODE_OPTIONS: ReadonlyArray<{
@@ -167,6 +211,7 @@ const ROOM_MODE_OPTIONS: ReadonlyArray<{
 }> = [
   { mode: "SEMAFORO", label: "Largada de Semáforo" },
   { mode: "FRENO", label: "Clavá el Freno" },
+  { mode: "PIT_STOP", label: "Pit Stop Express" },
   { mode: "ALEATORIO", label: "Mezclado" },
 ];
 
@@ -183,6 +228,53 @@ function generateRoomCode(length = 5): string {
     code += ROOM_ALPHABET[idx] ?? "A";
   }
   return code;
+}
+
+function isPitWheel(value: unknown): value is PitWheel {
+  return value === "DI" || value === "DD" || value === "TI" || value === "TD";
+}
+
+function isPitSequence(value: unknown): value is PitWheel[] {
+  if (!Array.isArray(value) || value.length !== PIT_WHEELS.length) {
+    return false;
+  }
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!isPitWheel(item) || seen.has(item)) {
+      return false;
+    }
+    seen.add(item);
+  }
+  return true;
+}
+
+function shuffleWheels(): PitWheel[] {
+  const list: PitWheel[] = [...PIT_WHEELS];
+  for (let i = list.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const current = list[i];
+    const other = list[j];
+    if (current === undefined || other === undefined) {
+      continue;
+    }
+    list[i] = other;
+    list[j] = current;
+  }
+  return list;
+}
+
+function formatSeconds(ms: number): string {
+  return `${(ms / 1000).toFixed(3)}s`;
+}
+
+function formatScore(game: MinigameKind, ms: number): string {
+  if (game === "PIT_STOP") {
+    return formatSeconds(ms);
+  }
+  if (game === "FRENO") {
+    return `±${ms} ms`;
+  }
+  return `${ms} ms`;
 }
 
 let memoryFallbackGuestKey: string | null = null;
@@ -228,6 +320,9 @@ function isValidScoreForGame(game: MinigameKind, scoreMs: number): boolean {
   if (game === "SEMAFORO") {
     return scoreMs >= 50 && scoreMs <= 10000;
   }
+  if (game === "PIT_STOP") {
+    return scoreMs >= 400 && scoreMs <= 60000;
+  }
   return scoreMs >= 0 && scoreMs <= 10000;
 }
 
@@ -236,11 +331,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isMinigameKind(value: unknown): value is MinigameKind {
-  return value === "SEMAFORO" || value === "FRENO";
+  return value === "SEMAFORO" || value === "FRENO" || value === "PIT_STOP";
 }
 
 function isRoomGameMode(value: unknown): value is RoomGameMode {
-  return value === "SEMAFORO" || value === "FRENO" || value === "ALEATORIO";
+  return (
+    value === "SEMAFORO" ||
+    value === "FRENO" ||
+    value === "PIT_STOP" ||
+    value === "ALEATORIO"
+  );
 }
 
 function isRoundPhase(value: unknown): value is RoundPhase {
@@ -266,7 +366,12 @@ function resolveGameFromMode(mode: RoomGameMode): MinigameKind {
   if (mode === "FRENO") {
     return "FRENO";
   }
-  return Math.random() < 0.5 ? "SEMAFORO" : "FRENO";
+  if (mode === "PIT_STOP") {
+    return "PIT_STOP";
+  }
+  const games: MinigameKind[] = ["SEMAFORO", "FRENO", "PIT_STOP"];
+  const index = Math.floor(Math.random() * games.length);
+  return games[index] ?? "SEMAFORO";
 }
 
 function isRoundStartPayload(value: unknown): value is RoundStartPayload {
@@ -281,6 +386,7 @@ function isRoundStartPayload(value: unknown): value is RoundStartPayload {
     typeof value.targetMs === "number" &&
     Number.isFinite(value.targetMs) &&
     typeof value.startedBy === "string" &&
+    isPitSequence(value.wheelSequence) &&
     Array.isArray(value.participantKeys) &&
     value.participantKeys.every((item) => typeof item === "string")
   );
@@ -512,6 +618,135 @@ function FrenoTrack({
   );
 }
 
+function PitStopCar({
+  sequence,
+  index,
+  enabled,
+  onTap,
+}: {
+  sequence: PitWheel[];
+  index: number;
+  enabled: boolean;
+  onTap: (wheel: PitWheel) => void;
+}) {
+  const currentWheel = enabled ? (sequence[index] ?? null) : null;
+  const doneWheels = new Set<PitWheel>(sequence.slice(0, index));
+
+  return (
+    <div className="relative mx-auto h-[300px] w-full max-w-[340px] touch-manipulation select-none sm:h-[340px]">
+      <svg
+        viewBox="0 0 120 240"
+        aria-hidden="true"
+        focusable="false"
+        className="absolute inset-y-0 left-1/2 h-full w-auto -translate-x-1/2"
+      >
+        <rect
+          x="22"
+          y="8"
+          width="76"
+          height="8"
+          rx="2"
+          className="fill-surface-2 stroke-line"
+        />
+        <rect
+          x="24"
+          y="216"
+          width="72"
+          height="10"
+          rx="2"
+          className="fill-surface-2 stroke-line"
+        />
+        <path
+          d="M44 20 Q60 8 76 20 L82 74 L94 84 L94 164 L86 204 Q60 230 34 204 L26 164 L26 84 L38 74 Z"
+          className="fill-surface stroke-line"
+          strokeWidth="1.5"
+        />
+        <ellipse
+          cx="60"
+          cy="122"
+          rx="14"
+          ry="24"
+          className="fill-bg stroke-line"
+        />
+        <path
+          d="M60 28 L60 70"
+          className="stroke-accent"
+          strokeWidth="3"
+          strokeLinecap="round"
+          opacity="0.6"
+        />
+      </svg>
+
+      {PIT_WHEELS.map((wheel) => {
+        const meta = PIT_WHEEL_META[wheel];
+        const isCurrent = currentWheel === wheel;
+        const isDone = doneWheels.has(wheel);
+
+        return (
+          <button
+            key={wheel}
+            type="button"
+            aria-label={`Rueda ${meta.name}`}
+            disabled={!enabled}
+            onKeyDown={preventSpaceOnButton}
+            onPointerDown={(event) => {
+              if (event.button !== 0) {
+                return;
+              }
+              onTap(wheel);
+            }}
+            className={`absolute ${meta.position} flex h-[72px] min-h-[52px] w-[30%] touch-manipulation select-none flex-col items-center justify-center rounded-lg border-2 transition-[transform,border-color,background-color,color] duration-150 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              isCurrent
+                ? "animate-light-ignite border-accent bg-accent text-on-accent"
+                : isDone
+                  ? "border-live/60 bg-live/10 text-live"
+                  : "border-line bg-surface-2 text-muted"
+            }`}
+          >
+            <span className="font-mono text-base font-extrabold">
+              {isDone ? "✓" : wheel}
+            </span>
+            <span className="hidden font-mono text-[10px] opacity-70 md:block">
+              {meta.key}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function PitBreakdown({
+  baseMs,
+  finalMs,
+}: {
+  baseMs: number;
+  finalMs: number;
+}) {
+  const penaltyMs = Math.max(0, finalMs - baseMs);
+
+  return (
+    <dl className="grid grid-cols-3 gap-2 border-t border-line pt-3 font-mono text-xs tabular-nums">
+      <div>
+        <dt className="text-muted">Base</dt>
+        <dd className="text-fg">{formatSeconds(baseMs)}</dd>
+      </div>
+      <div>
+        <dt className="text-muted">Penalidades</dt>
+        <dd className={penaltyMs > 0 ? "text-danger" : "text-fg"}>
+          {penaltyMs > 0 ? `+${formatSeconds(penaltyMs)}` : "—"}
+        </dd>
+      </div>
+      <div>
+        <dt className="text-muted">Final</dt>
+        <dd className="text-sm font-bold text-accent">
+          {formatSeconds(finalMs)}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 function RoomModeSelector({
   roomMode,
   compact = false,
@@ -623,6 +858,11 @@ export function PlayRoom({
   const [frenoSignedDiffMs, setFrenoSignedDiffMs] = useState<number | null>(
     null,
   );
+  const [pitStage, setPitStage] = useState<PitStage>("prep");
+  const [pitIndex, setPitIndex] = useState(0);
+  const [pitClockMs, setPitClockMs] = useState(0);
+  const [pitPenaltyMs, setPitPenaltyMs] = useState(0);
+  const [pitNotice, setPitNotice] = useState(false);
 
   const [roundResults, setRoundResults] = useState<RoundResultPayload[]>([]);
   const [roundSummary, setRoundSummary] = useState<RoundSummary | null>(null);
@@ -663,10 +903,16 @@ export function PlayRoom({
   const autoStartLockedRef = useRef(false);
   const semaforoStageRef = useRef<SemaforoStage>("sequence");
   const frenoStageRef = useRef<FrenoStage>("prep");
+  const pitStageRef = useRef<PitStage>("prep");
+  const pitStartPerfRef = useRef<number | null>(null);
+  const pitIndexRef = useRef(0);
+  const pitPenaltyRef = useRef(0);
+  const pitNoticeTimeoutRef = useRef<number | null>(null);
 
   const localBest24hRef = useRef<PersonalBest24h>({
     SEMAFORO: initialPersonalBest24h.SEMAFORO,
     FRENO: initialPersonalBest24h.FRENO,
+    PIT_STOP: initialPersonalBest24h.PIT_STOP,
   });
   const roundBaselineBest24hRef = useRef<number | null>(null);
 
@@ -687,6 +933,10 @@ export function PlayRoom({
     const prevFreno = localBest24hRef.current.FRENO;
     if (next.FRENO !== null && (prevFreno === null || next.FRENO < prevFreno)) {
       localBest24hRef.current.FRENO = next.FRENO;
+    }
+    const prevPit = localBest24hRef.current.PIT_STOP;
+    if (next.PIT_STOP !== null && (prevPit === null || next.PIT_STOP < prevPit)) {
+      localBest24hRef.current.PIT_STOP = next.PIT_STOP;
     }
   }, [initialPersonalBest24h]);
 
@@ -710,6 +960,12 @@ export function PlayRoom({
       window.clearTimeout(timeoutId);
     }
     roundTimeoutsRef.current.clear();
+
+    if (pitNoticeTimeoutRef.current !== null) {
+      window.clearTimeout(pitNoticeTimeoutRef.current);
+      pitNoticeTimeoutRef.current = null;
+    }
+    setPitNotice(false);
 
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
@@ -802,6 +1058,7 @@ export function PlayRoom({
 
       setSaveStatus({
         state: "saved",
+        game,
         wonRound,
         scoreMs,
       });
@@ -922,6 +1179,7 @@ export function PlayRoom({
       activeRoundRef.current = null;
       lightsOutPerfRef.current = null;
       frenoStartPerfRef.current = null;
+      pitStartPerfRef.current = null;
       localAttemptDoneRef.current = true;
 
       setRoundSummary({
@@ -977,7 +1235,9 @@ export function PlayRoom({
           message:
             currentRound.game === "SEMAFORO"
               ? "Marca fuera de rango (50 a 10000 ms); no se guarda."
-              : "Diferencia fuera de rango (0 a 10000 ms); no se guarda.",
+              : currentRound.game === "PIT_STOP"
+                ? "Tiempo fuera de rango (0.4 a 60 s); no se guarda."
+                : "Diferencia fuera de rango (0 a 10000 ms); no se guarda.",
         });
         return;
       }
@@ -1205,6 +1465,79 @@ export function PlayRoom({
         return;
       }
 
+      if (payload.game === "PIT_STOP") {
+        pitStartPerfRef.current = null;
+        pitIndexRef.current = 0;
+        pitPenaltyRef.current = 0;
+        pitStageRef.current = "prep";
+        if (pitNoticeTimeoutRef.current !== null) {
+          window.clearTimeout(pitNoticeTimeoutRef.current);
+          pitNoticeTimeoutRef.current = null;
+        }
+        setPitStage("prep");
+        setPitIndex(0);
+        setPitClockMs(0);
+        setPitPenaltyMs(0);
+        setPitNotice(false);
+
+        scheduleRoundTimeout(() => {
+          if (
+            activeRoundRef.current?.roundId !== payload.roundId ||
+            roundPhaseRef.current !== "PLAYING"
+          ) {
+            return;
+          }
+          const startedAt = performance.now();
+          pitStartPerfRef.current = startedAt;
+          if (!localAttemptDoneRef.current) {
+            setPitStage("running");
+            pitStageRef.current = "running";
+          }
+
+          const tick = () => {
+            if (
+              activeRoundRef.current?.roundId !== payload.roundId ||
+              roundPhaseRef.current !== "PLAYING" ||
+              localAttemptDoneRef.current
+            ) {
+              return;
+            }
+            setPitClockMs(Math.round(performance.now() - startedAt));
+            rafRef.current = window.requestAnimationFrame(tick);
+          };
+
+          rafRef.current = window.requestAnimationFrame(tick);
+        }, PIT_PREP_MS);
+
+        scheduleRoundTimeout(() => {
+          if (
+            activeRoundRef.current?.roundId !== payload.roundId ||
+            roundPhaseRef.current !== "PLAYING"
+          ) {
+            return;
+          }
+          const latestName = displayNameRef.current;
+          if (!localAttemptDoneRef.current && latestName) {
+            localAttemptDoneRef.current = true;
+            setPitStage("timeout");
+            pitStageRef.current = "timeout";
+            broadcastLocalResult({
+              roundId: payload.roundId,
+              presenceKey: playerId,
+              displayName: latestName,
+              isGuest: isGuestRef.current,
+              game: "PIT_STOP",
+              status: "timeout",
+              scoreMs: null,
+              rawElapsedMs: null,
+            });
+          }
+          beginClosingRound(payload.roundId);
+        }, PIT_PREP_MS + PIT_MAX_WAIT_MS);
+
+        return;
+      }
+
       setFrenoClockMs(0);
       setFrenoProgressPct(0);
       setFrenoSignedDiffMs(null);
@@ -1301,6 +1634,10 @@ export function PlayRoom({
       return;
     }
 
+    if (currentRound.game === "PIT_STOP") {
+      return;
+    }
+
     if (currentRound.game === "SEMAFORO") {
       localAttemptDoneRef.current = true;
       const lightsOutAt = lightsOutPerfRef.current;
@@ -1387,11 +1724,81 @@ export function PlayRoom({
     });
   }, [broadcastLocalResult, playerId]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== "Space" && event.key !== " ") {
+  const handlePitWheelTap = useCallback(
+    (wheel: PitWheel) => {
+      const currentRound = activeRoundRef.current;
+      const currentName = displayNameRef.current;
+      if (
+        roundPhaseRef.current !== "PLAYING" ||
+        !currentRound ||
+        currentRound.game !== "PIT_STOP" ||
+        !playerId ||
+        !currentName ||
+        localAttemptDoneRef.current
+      ) {
         return;
       }
+
+      const startedAt = pitStartPerfRef.current;
+      if (startedAt === null || pitStageRef.current !== "running") {
+        return;
+      }
+
+      const expected = currentRound.wheelSequence[pitIndexRef.current];
+      if (!expected) {
+        return;
+      }
+
+      if (wheel !== expected) {
+        pitPenaltyRef.current += PIT_PENALTY_MS;
+        setPitPenaltyMs(pitPenaltyRef.current);
+        setPitNotice(true);
+        if (pitNoticeTimeoutRef.current !== null) {
+          window.clearTimeout(pitNoticeTimeoutRef.current);
+        }
+        pitNoticeTimeoutRef.current = window.setTimeout(() => {
+          pitNoticeTimeoutRef.current = null;
+          setPitNotice(false);
+        }, 900);
+        return;
+      }
+
+      const nextIndex = pitIndexRef.current + 1;
+      pitIndexRef.current = nextIndex;
+      setPitIndex(nextIndex);
+
+      if (nextIndex < currentRound.wheelSequence.length) {
+        return;
+      }
+
+      localAttemptDoneRef.current = true;
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+
+      const baseMs = Math.round(performance.now() - startedAt);
+      const finalMs = baseMs + pitPenaltyRef.current;
+      setPitClockMs(baseMs);
+      setPitStage("done");
+      pitStageRef.current = "done";
+
+      broadcastLocalResult({
+        roundId: currentRound.roundId,
+        presenceKey: playerId,
+        displayName: currentName,
+        isGuest: isGuestRef.current,
+        game: "PIT_STOP",
+        status: "finished",
+        scoreMs: finalMs,
+        rawElapsedMs: baseMs,
+      });
+    },
+    [broadcastLocalResult, playerId],
+  );
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
       if (
         isEditableElement(event.target) ||
         isEditableElement(document.activeElement)
@@ -1399,6 +1806,24 @@ export function PlayRoom({
         return;
       }
       if (roundPhaseRef.current !== "PLAYING" || localAttemptDoneRef.current) {
+        return;
+      }
+
+      if (activeRoundRef.current?.game === "PIT_STOP") {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
+          return;
+        }
+        const matched = PIT_WHEELS.find(
+          (wheel) => PIT_WHEEL_META[wheel].keyCode === event.code,
+        );
+        if (matched) {
+          event.preventDefault();
+          handlePitWheelTap(matched);
+        }
+        return;
+      }
+
+      if (event.code !== "Space" && event.key !== " ") {
         return;
       }
       event.preventDefault();
@@ -1412,7 +1837,7 @@ export function PlayRoom({
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [handlePlayerAction]);
+  }, [handlePitWheelTap, handlePlayerAction]);
 
   const startLocalRoundRef = useRef(startLocalRound);
   const evaluateRoundCloseTriggersRef = useRef(evaluateRoundCloseTriggers);
@@ -1440,6 +1865,10 @@ export function PlayRoom({
   useEffect(() => {
     return () => {
       clearAllTimersRef.current();
+      if (pitNoticeTimeoutRef.current !== null) {
+        window.clearTimeout(pitNoticeTimeoutRef.current);
+        pitNoticeTimeoutRef.current = null;
+      }
       if (copyTimeoutRef.current !== null) {
         window.clearTimeout(copyTimeoutRef.current);
         copyTimeoutRef.current = null;
@@ -1673,6 +2102,7 @@ export function PlayRoom({
                   lightsDelayMs: currentRound.lightsDelayMs,
                   targetMs: currentRound.targetMs,
                   startedBy: currentRound.startedBy,
+                  wheelSequence: currentRound.wheelSequence,
                   participantKeys: currentRound.participantKeys,
                 }
               : null,
@@ -1805,6 +2235,7 @@ export function PlayRoom({
           SEMAFORO_HOLD_MAX_MS,
         ),
         targetMs: randomIntInclusive(FRENO_TARGET_MIN_MS, FRENO_TARGET_MAX_MS),
+        wheelSequence: shuffleWheels(),
         startedBy: playerId,
         participantKeys,
       };
@@ -2108,7 +2539,16 @@ export function PlayRoom({
               </div>
               {roundPhase === "PLAYING" && !activeRound?.joinedMidRound && (
                 <span className="font-mono text-xs text-muted">
-                  Clic o Espacio
+                  {activeBannerGame === "PIT_STOP" ? (
+                    <>
+                      <span className="md:hidden">Tocá la rueda</span>
+                      <span className="hidden md:inline">
+                        Clic o Q / E / A / D
+                      </span>
+                    </>
+                  ) : (
+                    "Clic o Espacio"
+                  )}
                 </span>
               )}
               {roundPhase === "RESULTS" &&
@@ -2279,6 +2719,54 @@ export function PlayRoom({
                     )}
                   </button>
                 </>
+              ) : activeRound.game === "PIT_STOP" ? (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                    <span className="font-mono font-semibold text-fg">
+                      {pitStage === "prep"
+                        ? "Listo..."
+                        : pitStage === "running"
+                          ? pitIndex === 0 && pitClockMs < 700
+                            ? "¡BOX!"
+                            : `Rueda ${Math.min(pitIndex + 1, 4)}/4`
+                          : pitStage === "done"
+                            ? "¡Listo!"
+                            : "Sin tiempo"}
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums text-fg">
+                      {formatSeconds(pitClockMs + pitPenaltyMs)}
+                    </span>
+                  </div>
+
+                  <p
+                    aria-live="polite"
+                    className="h-5 text-center font-mono text-sm font-bold text-danger"
+                  >
+                    {pitNotice ? "Tuerca trabada +0.50s" : ""}
+                  </p>
+
+                  <PitStopCar
+                    sequence={activeRound.wheelSequence}
+                    index={pitIndex}
+                    enabled={pitStage === "running"}
+                    onTap={handlePitWheelTap}
+                  />
+
+                  {pitStage === "done" && (
+                    <div className="space-y-2">
+                      <PitBreakdown
+                        baseMs={pitClockMs}
+                        finalMs={pitClockMs + pitPenaltyMs}
+                      />
+                      <p className="text-xs text-muted">Esperando al resto...</p>
+                    </div>
+                  )}
+                  {pitStage === "timeout" && (
+                    <p className="text-sm font-bold text-muted">
+                      Se terminó el tiempo sin completar las ruedas.
+                    </p>
+                  )}
+                </div>
               ) : (
                 <>
                   <div className="space-y-3">
@@ -2419,8 +2907,10 @@ export function PlayRoom({
                           <h2 className="text-lg font-extrabold text-fg sm:text-xl">
                             ¡Empate en la punta!{" "}
                             <span className="font-mono tabular-nums text-accent">
-                              {roundSummary.game === "FRENO" ? "±" : ""}
-                              {roundSummary.bestValidScore} ms
+                              {formatScore(
+                                roundSummary.game,
+                                roundSummary.bestValidScore,
+                              )}
                             </span>
                           </h2>
                           <p className="text-sm text-muted">
@@ -2440,8 +2930,10 @@ export function PlayRoom({
                           <h2 className="text-lg font-extrabold text-fg sm:text-xl">
                             Ganó {formatPlayerLabel(summaryWinners[0]!)}{" "}
                             <span className="font-mono tabular-nums text-live">
-                              {roundSummary.game === "FRENO" ? "±" : ""}
-                              {roundSummary.bestValidScore} ms
+                              {formatScore(
+                                roundSummary.game,
+                                roundSummary.bestValidScore,
+                              )}
                             </span>
                           </h2>
                           <p className="font-mono text-xs tabular-nums text-muted">
@@ -2467,6 +2959,16 @@ export function PlayRoom({
                         </p>
                       )}
                     </div>
+
+                    {roundSummary.game === "PIT_STOP" &&
+                      roundSummary.localStatus === "finished" &&
+                      roundSummary.localScoreMs !== null &&
+                      roundSummary.localRawElapsedMs !== null && (
+                        <PitBreakdown
+                          baseMs={roundSummary.localRawElapsedMs}
+                          finalMs={roundSummary.localScoreMs}
+                        />
+                      )}
 
                     {/* Tabla plana ordenada (salidas en falso al final) */}
                     <ul className="divide-y divide-line border-t border-b border-line">
@@ -2498,6 +3000,21 @@ export function PlayRoom({
                               ) : entry.status === "timeout" ||
                                 entry.scoreMs === null ? (
                                 <span className="text-muted">Sin tiempo</span>
+                              ) : roundSummary.game === "PIT_STOP" ? (
+                                <span>
+                                  {formatSeconds(entry.scoreMs)}
+                                  {entry.rawElapsedMs !== null &&
+                                    entry.scoreMs > entry.rawElapsedMs && (
+                                      <span className="text-danger">
+                                        {" "}
+                                        (+
+                                        {formatSeconds(
+                                          entry.scoreMs - entry.rawElapsedMs,
+                                        )}
+                                        )
+                                      </span>
+                                    )}
+                                </span>
                               ) : roundSummary.game === "FRENO" ? (
                                 <span>
                                   ±{entry.scoreMs} ms{" "}
@@ -2524,10 +3041,20 @@ export function PlayRoom({
                             Tu marca
                           </p>
                           <p className="mt-0.5 font-mono text-3xl font-extrabold tabular-nums text-fg sm:text-4xl">
-                            {roundSummary.game === "FRENO" ? "±" : ""}
-                            {roundSummary.localScoreMs} ms
+                            {formatScore(
+                              roundSummary.game,
+                              roundSummary.localScoreMs,
+                            )}
                           </p>
                         </div>
+
+                        {roundSummary.game === "PIT_STOP" &&
+                          roundSummary.localRawElapsedMs !== null && (
+                            <PitBreakdown
+                              baseMs={roundSummary.localRawElapsedMs}
+                              finalMs={roundSummary.localScoreMs}
+                            />
+                          )}
 
                         {summaryFrenoFeedback && (
                           <p
@@ -2567,13 +3094,13 @@ export function PlayRoom({
                               "¡Primera marca tuya de las últimas 24 h!"}
                             {roundSummary.soloBestComparison.kind ===
                               "improved" &&
-                              `¡Mejoraste tu mejor marca de las últimas 24 h! (antes ${roundSummary.soloBestComparison.previousBestMs} ms)`}
+                              `¡Mejoraste tu mejor marca de las últimas 24 h! (antes ${formatScore(roundSummary.game, roundSummary.soloBestComparison.previousBestMs)})`}
                             {roundSummary.soloBestComparison.kind ===
                               "matched" &&
-                              `¡Igualaste tu mejor marca de las últimas 24 h! (${roundSummary.soloBestComparison.previousBestMs} ms)`}
+                              `¡Igualaste tu mejor marca de las últimas 24 h! (${formatScore(roundSummary.game, roundSummary.soloBestComparison.previousBestMs)})`}
                             {roundSummary.soloBestComparison.kind ===
                               "behind" &&
-                              `Tu mejor marca de las últimas 24 h sigue siendo ${roundSummary.soloBestComparison.previousBestMs} ms`}
+                              `Tu mejor marca de las últimas 24 h sigue siendo ${formatScore(roundSummary.game, roundSummary.soloBestComparison.previousBestMs)}`}
                           </p>
                         )}
                       </>
@@ -2607,7 +3134,8 @@ export function PlayRoom({
                   )}
                   {saveStatus.state === "saved" && (
                     <p className="font-mono text-xs tabular-nums text-live">
-                      Marca guardada ({saveStatus.scoreMs} ms
+                      Marca guardada (
+                      {formatScore(saveStatus.game, saveStatus.scoreMs)}
                       {saveStatus.wonRound ? " · ¡+1 victoria!" : ""}).
                     </p>
                   )}
@@ -2702,7 +3230,10 @@ export function PlayRoom({
                             ? "Falso"
                             : liveResult.status === "timeout"
                               ? "DNF"
-                              : `${liveResult.scoreMs ?? 0} ms`}
+                              : formatScore(
+                                  liveResult.game,
+                                  liveResult.scoreMs ?? 0,
+                                )}
                         </span>
                       ) : (
                         <span className="shrink-0 font-mono text-[11px] text-muted">
